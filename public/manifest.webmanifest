@@ -1,0 +1,16 @@
+{
+  "name": "Gramin Store POS",
+  "short_name": "Store POS",
+  "description": "Offline-first billing, dynamic UPI QR, and customer credit (udhaar) book for village general stores.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f0",
+  "theme_color": "#14532d",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
