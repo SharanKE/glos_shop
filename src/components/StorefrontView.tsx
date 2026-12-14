@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ShoppingBag, Check, PackageCheck, Plus, Minus } from 'lucide-react';
+import { ShoppingBag, Check, PackageCheck, Plus, Minus, Receipt } from 'lucide-react';
 import type { BillItem, OnlineOrder, Product, ProductVariant, ShopSettings } from '../types';
 import {
   formatDateShort,
@@ -16,6 +16,7 @@ interface StorefrontViewProps {
   orders: OnlineOrder[];
   onSubmitOrder: (order: Omit<OnlineOrder, 'id' | 'status' | 'createdAt'>) => void;
   onUpdateOrderStatus: (orderId: string, status: OnlineOrder['status']) => void;
+  onLoadOrderToBill: (order: OnlineOrder) => void;
 }
 
 export function StorefrontView({
@@ -24,6 +25,7 @@ export function StorefrontView({
   orders,
   onSubmitOrder,
   onUpdateOrderStatus,
+  onLoadOrderToBill,
 }: StorefrontViewProps) {
   const [subTab, setSubTab] = useState<'orders' | 'customer-preview'>('orders');
   const [basket, setBasket] = useState<BillItem[]>([]);
@@ -150,6 +152,15 @@ export function StorefrontView({
                     </div>
                   </div>
                   <div className="due-card-actions">
+                    {order.status !== 'completed' && (
+                      <button
+                        type="button"
+                        className="btn-primary btn-sm"
+                        onClick={() => onLoadOrderToBill(order)}
+                      >
+                        <Receipt size={15} aria-hidden="true" /> Load into Billing
+                      </button>
+                    )}
                     {order.status === 'pending' && (
                       <button
                         type="button"
@@ -162,7 +173,7 @@ export function StorefrontView({
                     {order.status !== 'completed' && (
                       <button
                         type="button"
-                        className="btn-primary btn-sm"
+                        className="btn-secondary btn-sm"
                         onClick={() => onUpdateOrderStatus(order.id, 'completed')}
                       >
                         <Check size={15} aria-hidden="true" /> Mark Completed

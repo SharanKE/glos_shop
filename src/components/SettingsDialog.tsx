@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Download, Upload, Trash2 } from 'lucide-react';
 import type { ShopSettings, StoreState } from '../types';
 import { useDialogLightDismiss } from '../utils';
 
@@ -10,6 +10,7 @@ interface SettingsDialogProps {
   fullState: StoreState;
   onSaveSettings: (settings: ShopSettings) => void;
   onImportState: (state: StoreState) => void;
+  onClearDemoData: () => void;
 }
 
 export function SettingsDialog({
@@ -19,10 +20,12 @@ export function SettingsDialog({
   fullState,
   onSaveSettings,
   onImportState,
+  onClearDemoData,
 }: SettingsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const [form, setForm] = useState<ShopSettings>(settings);
   const [importMsg, setImportMsg] = useState('');
+  const [confirmClear, setConfirmClear] = useState(false);
 
   useDialogLightDismiss(dialogRef, onClose);
 
@@ -139,6 +142,27 @@ export function SettingsDialog({
             <Upload size={16} aria-hidden="true" /> Restore Backup
             <input type="file" accept=".json,application/json" onChange={handleImportBackup} hidden />
           </label>
+          {!confirmClear ? (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setConfirmClear(true)}
+            >
+              <Trash2 size={16} aria-hidden="true" /> Clear Demo Bills &amp; Start Fresh
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                onClearDemoData();
+                setConfirmClear(false);
+                setImportMsg('Demo bills, customers, and orders cleared. Your items & photos are kept!');
+              }}
+            >
+              Confirm Clear Demo Data
+            </button>
+          )}
         </div>
         {importMsg && <p className="muted">{importMsg}</p>}
       </div>

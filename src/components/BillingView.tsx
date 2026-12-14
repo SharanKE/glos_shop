@@ -39,6 +39,8 @@ interface BillingViewProps {
   products: Product[];
   customers: Customer[];
   nextBillNumber: number;
+  prefillItems?: BillItem[] | null;
+  onClearPrefill?: () => void;
   onCompleteBill: (
     bill: Omit<Bill, 'id' | 'billNumber' | 'createdAt' | 'synced'>,
     newCustomer?: Omit<Customer, 'id' | 'createdAt'>
@@ -52,11 +54,13 @@ export function BillingView({
   products,
   customers,
   nextBillNumber,
+  prefillItems,
+  onClearPrefill,
   onCompleteBill,
 }: BillingViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
-  const [cart, setCart] = useState<BillItem[]>([]);
+  const [cart, setCart] = useState<BillItem[]>(() => prefillItems ?? []);
 
   // Custom loose item inputs
   const [customName, setCustomName] = useState('');
@@ -296,6 +300,7 @@ export function BillingView({
 
     setLastSavedBill(saved);
     setCart([]);
+    onClearPrefill?.();
     setPartialPaidInput('');
     setAddingCustomer(false);
     setNewCustName('');

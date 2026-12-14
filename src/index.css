@@ -420,6 +420,92 @@ p {
   align-items: center;
 }
 
+.setup-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  inline-size: 100%;
+}
+
+.sales-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.receipt-printable {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.receipt-header {
+  text-align: center;
+  border-bottom: 1px dashed var(--border);
+  padding-block-end: 0.65rem;
+}
+
+.receipt-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.receipt-table th,
+.receipt-table td {
+  padding: 0.35rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+.receipt-table th:last-child,
+.receipt-table td:last-child {
+  text-align: end;
+}
+
+.receipt-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  border-top: 1px dashed var(--border);
+  padding-block-start: 0.5rem;
+}
+
+.receipt-totals > div {
+  display: flex;
+  justify-content: space-between;
+}
+
+.receipt-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.5rem;
+}
+
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  dialog.modal-dialog {
+    border: none;
+    box-shadow: none;
+    max-inline-size: 100%;
+    padding: 0;
+  }
+}
+
 .product-meta {
   display: flex;
   flex-direction: column;

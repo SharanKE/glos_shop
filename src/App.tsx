@@ -8,23 +8,28 @@ import {
   Wifi,
   WifiOff,
   RefreshCw,
+  BarChart3,
+  AlertTriangle,
 } from 'lucide-react';
 import { DEFAULT_STORE_STATE, loadStoreState, saveStoreState } from './storage';
-import type { Bill, CreditPayment, Customer, OnlineOrder, Product, ShopSettings, StoreState } from './types';
+import type { Bill, BillItem, CreditPayment, Customer, OnlineOrder, Product, ShopSettings, StoreState } from './types';
 import { formatINR, getCustomerDueSummary } from './utils';
 import { BillingView } from './components/BillingView';
 import { UdhaarView } from './components/UdhaarView';
 import { InventoryView } from './components/InventoryView';
 import { StorefrontView } from './components/StorefrontView';
+import { SalesHistoryView } from './components/SalesHistoryView';
 import { SettingsDialog } from './components/SettingsDialog';
 
-type TabKey = 'billing' | 'udhaar' | 'inventory' | 'storefront';
+type TabKey = 'billing' | 'udhaar' | 'sales' | 'inventory' | 'storefront';
 
 export function App() {
   const [state, setState] = useState<StoreState>(DEFAULT_STORE_STATE);
   const [loaded, setLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('billing');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [prefillItems, setPrefillItems] = useState<BillItem[] | null>(null);
+  const [billingKey, setBillingKey] = useState(0);
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -226,9 +231,56 @@ export function App() {
     setState((prev) => ({ ...prev, settings: newSettings }));
   }
 
+  function handleAddQuickUdhaar(
+    customerId: string,
+    customerName: string,
+    amount: number,
+    itemNote: string
+  ) {
+    const bill: Bill = {
+      id: `b-${Date.now()}`,
+      billNumber: state.nextBillNumber,
+      items: [{ productId: 'quick-udhaar', name: itemNote, unit: 'entry', price: amount, qty: 1 }],
+      total: amount,
+      paidAmount: 0,
+      dueAmount: amount,
+      paymentStatus: 'unpaid',
+      paymentMethod: 'credit',
+      customerId,
+      customerName,
+      createdAt: new Date().toISOString(),
+      synced: isOnline,
+    };
+    setState((prev) => ({
+      ...prev,
+      bills: [bill, ...prev.bills],
+      nextBillNumber: prev.nextBillNumber + 1,
+    }));
+  }
+
+  function handleLoadOrderToBill(order: OnlineOrder) {
+    setPrefillItems(order.items);
+    setBillingKey((k) => k + 1);
+    setActiveTab('billing');
+    handleUpdateOrderStatus(order.id, 'completed');
+  }
+
+  function handleClearDemoData() {
+    setState((prev) => ({
+      ...prev,
+      customers: [],
+      bills: [],
+      creditPayments: [],
+      onlineOrders: [],
+      nextBillNumber: 1,
+    }));
+  }
+
+  const needsSetup = state.settings.upiId === 'shopkeeper@upi';
+
   return (
     <div className="app-shell">
-      <header className="top-bar">
+      <header className="top-bar no-print">
         <div className="brand">
           <Store size={24} aria-hidden="true" />
           <div>
@@ -265,7 +317,26 @@ export function App() {
         </div>
       </header>
 
-      <nav className="main-nav" aria-label="Main sections">
+      {needsSetup && (
+        <div className="warning-banner no-print" role="status">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <div className="setup-banner-row">
+            <span>
+              <strong>First-time setup:</strong> Set your real Shop Name &amp; UPI ID so bill QR
+              codes pay directly to your bank.
+            </span>
+            <button
+              type="button"
+              className="btn-primary btn-sm"
+              onClick={() => setSettingsOpen(true)}
+            >
+              Setup Shop &amp; UPI
+            </button>
+          </div>
+        </div>
+      )}
+
+      <nav className="main-nav no-print" aria-label="Main sections">
         <button
           type="button"
           className={`nav-tab ${activeTab === 'billing' ? 'active' : ''}`}
@@ -283,6 +354,14 @@ export function App() {
           {totalPendingUdhaar > 0 && (
             <span className="nav-badge danger">{formatINR(totalPendingUdhaar)}</span>
           )}
+        </button>
+
+        <button
+          type="button"
+          className={`nav-tab ${activeTab === 'sales' ? 'active' : ''}`}
+          onClick={() => setActiveTab('sales')}
+        >
+          <BarChart3 size={18} aria-hidden="true" /> Today&apos;s Sales &amp; Bills
         </button>
 
         <button
@@ -306,10 +385,13 @@ export function App() {
       <main className="main-content">
         {activeTab === 'billing' && (
           <BillingView
+            key={billingKey}
             settings={state.settings}
             products={state.products}
             customers={state.customers}
             nextBillNumber={state.nextBillNumber}
+            prefillItems={prefillItems}
+            onClearPrefill={() => setPrefillItems(null)}
             onCompleteBill={handleCompleteBill}
           />
         )}
@@ -322,7 +404,12 @@ export function App() {
             creditPayments={state.creditPayments}
             onRecordPayment={handleRecordCreditPayment}
             onAddCustomer={handleAddCustomer}
+            onAddQuickUdhaar={handleAddQuickUdhaar}
           />
+        )}
+
+        {activeTab === 'sales' && (
+          <SalesHistoryView settings={state.settings} bills={state.bills} />
         )}
 
         {activeTab === 'inventory' && (
@@ -340,6 +427,7 @@ export function App() {
             orders={state.onlineOrders}
             onSubmitOrder={handleSubmitOnlineOrder}
             onUpdateOrderStatus={handleUpdateOrderStatus}
+            onLoadOrderToBill={handleLoadOrderToBill}
           />
         )}
       </main>
@@ -351,6 +439,7 @@ export function App() {
         fullState={state}
         onSaveSettings={handleSaveSettings}
         onImportState={(imported) => setState(imported)}
+        onClearDemoData={handleClearDemoData}
       />
     </div>
   );

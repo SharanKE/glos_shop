@@ -8,6 +8,7 @@ import {
   Search,
   AlertCircle,
   CheckCircle2,
+  PlusCircle,
 } from 'lucide-react';
 import type { Bill, CreditPayment, Customer, ShopSettings } from '../types';
 import {
@@ -26,6 +27,7 @@ interface UdhaarViewProps {
   creditPayments: CreditPayment[];
   onRecordPayment: (payment: Omit<CreditPayment, 'id' | 'createdAt' | 'synced'>) => void;
   onAddCustomer: (customer: Omit<Customer, 'id' | 'createdAt'>) => Customer;
+  onAddQuickUdhaar: (customerId: string, customerName: string, amount: number, itemNote: string) => void;
 }
 
 export function UdhaarView({
@@ -35,6 +37,7 @@ export function UdhaarView({
   creditPayments,
   onRecordPayment,
   onAddCustomer,
+  onAddQuickUdhaar,
 }: UdhaarViewProps) {
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<'highest' | 'oldest' | 'name'>('highest');
@@ -57,9 +60,16 @@ export function UdhaarView({
   const [newPhone, setNewPhone] = useState('');
   const [newNote, setNewNote] = useState('');
 
+  // Quick Udhaar dialog state
+  const quickUdhaarRef = useRef<HTMLDialogElement | null>(null);
+  const [quickCustId, setQuickCustId] = useState(customers[0]?.id ?? '');
+  const [quickAmount, setQuickAmount] = useState('');
+  const [quickItemNote, setQuickItemNote] = useState('');
+
   useDialogLightDismiss(payDialogRef, () => setPayTarget(null));
   useDialogLightDismiss(historyDialogRef, () => setHistoryCustomer(null));
   useDialogLightDismiss(addDialogRef, () => {});
+  useDialogLightDismiss(quickUdhaarRef, () => {});
 
   const customerRows = useMemo(() => {
     return customers.map((customer) => ({
@@ -143,6 +153,17 @@ export function UdhaarView({
     addDialogRef.current?.close();
   }
 
+  function handleQuickUdhaarSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const amt = Number(quickAmount);
+    const cust = customers.find((c) => c.id === quickCustId);
+    if (!cust || !Number.isFinite(amt) || amt <= 0) return;
+    onAddQuickUdhaar(cust.id, cust.name, amt, quickItemNote.trim() || 'Quick Udhaar Item');
+    setQuickAmount('');
+    setQuickItemNote('');
+    quickUdhaarRef.current?.close();
+  }
+
   const historyBills = useMemo(() => {
     if (!historyCustomer) return [];
     return bills
@@ -173,6 +194,16 @@ export function UdhaarView({
           <button
             type="button"
             className="btn-primary"
+            onClick={() => {
+              setQuickCustId(customers[0]?.id ?? '');
+              quickUdhaarRef.current?.showModal();
+            }}
+          >
+            <PlusCircle size={18} aria-hidden="true" /> Quick Udhaar Entry
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
             onClick={() => addDialogRef.current?.showModal()}
           >
             <UserPlus size={18} aria-hidden="true" /> Add Customer
@@ -485,6 +516,67 @@ export function UdhaarView({
           </label>
           <button type="submit" className="btn-primary">
             Save Customer
+          </button>
+        </form>
+      </dialog>
+
+      {/* Quick Udhaar Entry Modal */}
+      <dialog
+        ref={quickUdhaarRef}
+        closedby="any"
+        aria-labelledby="quick-udhaar-title"
+        className="modal-dialog"
+      >
+        <div className="modal-header">
+          <h1 id="quick-udhaar-title">Quick Udhaar Entry</h1>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => quickUdhaarRef.current?.close()}
+          >
+            Cancel
+          </button>
+        </div>
+        <form className="modal-form" onSubmit={handleQuickUdhaarSubmit}>
+          <label>
+            Customer *
+            <select
+              required
+              value={quickCustId}
+              onChange={(e) => setQuickCustId(e.target.value)}
+            >
+              <option value="">-- Choose customer --</option>
+              {customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.phone})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Amount (₹) *
+            <input
+              type="number"
+              min="1"
+              step="1"
+              required
+              autoFocus
+              value={quickAmount}
+              onChange={(e) => setQuickAmount(e.target.value)}
+              placeholder="e.g. 50"
+            />
+          </label>
+          <label>
+            What did they take?
+            <input
+              type="text"
+              value={quickItemNote}
+              onChange={(e) => setQuickItemNote(e.target.value)}
+              placeholder="e.g. 1L Milk + Biscuit"
+            />
+          </label>
+          <button type="submit" className="btn-primary">
+            Add to Udhaar Book
           </button>
         </form>
       </dialog>
