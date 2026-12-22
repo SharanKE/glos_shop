@@ -326,9 +326,25 @@ export function AuthGate({
                 </label>
 
                 {custError && (
-                  <p className="error-msg" role="alert">
-                    {custError}
-                  </p>
+                  <div className="error-msg" role="alert">
+                    <p>{custError}</p>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => {
+                        if (custIdentifier.includes('@')) {
+                          setEmail(custIdentifier.trim());
+                        } else {
+                          setPhone(custIdentifier.trim());
+                        }
+                        setRegPassword(custLoginPass);
+                        setCustMode('register');
+                        setCustError('');
+                      }}
+                    >
+                      New here? Create Customer Account →
+                    </button>
+                  </div>
                 )}
 
                 <button type="submit" className="btn-primary btn-lg">
@@ -364,9 +380,25 @@ export function AuthGate({
                   />
                 </label>
                 {custError && (
-                  <p className="error-msg" role="alert">
-                    {custError}
-                  </p>
+                  <div className="error-msg" role="alert">
+                    <p>{custError}</p>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => {
+                        if (custIdentifier.includes('@')) {
+                          setEmail(custIdentifier.trim());
+                        } else {
+                          setPhone(custIdentifier.trim());
+                        }
+                        setRegPassword(custLoginPass);
+                        setCustMode('register');
+                        setCustError('');
+                      }}
+                    >
+                      New here? Create Customer Account →
+                    </button>
+                  </div>
                 )}
                 <button type="submit" className="btn-primary btn-lg">
                   <LogIn size={16} aria-hidden="true" /> Sign In

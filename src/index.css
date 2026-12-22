@@ -554,6 +554,9 @@ p {
 input[type='text'],
 input[type='number'],
 input[type='tel'],
+input[type='email'],
+input[type='password'],
+input[type='url'],
 input[type='search'],
 select {
   padding: 0.5rem 0.65rem;

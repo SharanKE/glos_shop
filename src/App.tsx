@@ -54,6 +54,8 @@ export function App() {
     }
   });
   const [syncing, setSyncing] = useState(false);
+  const skipBroadcastRef = useRef(false);
+  const channelRef = useRef<BroadcastChannel | null>(null);
 
   // PIN Lock modal
   const pinDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -78,22 +80,29 @@ export function App() {
 
   useEffect(() => {
     if (!loaded) return;
+    if (skipBroadcastRef.current) {
+      skipBroadcastRef.current = false;
+      return;
+    }
     saveStoreState(state).then(() => {
-      if (typeof BroadcastChannel !== 'undefined') {
-        const ch = new BroadcastChannel('gramin-store-sync');
-        ch.postMessage('updated');
-        ch.close();
-      }
+      channelRef.current?.postMessage('updated');
     });
   }, [state, loaded]);
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel('gramin-store-sync');
+    channelRef.current = ch;
     ch.onmessage = () => {
-      loadStoreState().then((fresh) => setState(fresh));
+      loadStoreState().then((fresh) => {
+        skipBroadcastRef.current = true;
+        setState(fresh);
+      });
     };
-    return () => ch.close();
+    return () => {
+      ch.close();
+      channelRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
