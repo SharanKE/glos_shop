@@ -61,8 +61,10 @@ export function AuthGate({
     e.preventDefault();
     setCustError('');
     const q = custIdentifier.trim().toLowerCase();
+    const qDigits = custIdentifier.replace(/\D/g, '').slice(-10);
     const found = customers.find(
       (c) =>
+        (qDigits.length >= 10 && c.phone.replace(/\D/g, '').slice(-10) === qDigits) ||
         c.phone.trim() === q ||
         (c.email && c.email.trim().toLowerCase() === q)
     );
@@ -70,7 +72,7 @@ export function AuthGate({
       setCustError('No customer account found with this phone or email. Please Register first.');
       return;
     }
-    if (found.password && found.password !== custLoginPass) {
+    if (found.password && found.password !== custLoginPass.trim()) {
       setCustError('Incorrect password / PIN.');
       return;
     }
@@ -80,14 +82,14 @@ export function AuthGate({
   function handleCustomerRegister(e: React.FormEvent) {
     e.preventDefault();
     setCustError('');
-    const cleanPhone = phone.replace(/\D/g, '');
-    const cleanWa = sameAsPhone ? cleanPhone : whatsappNumber.replace(/\D/g, '');
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    const cleanWa = sameAsPhone ? cleanPhone : whatsappNumber.replace(/\D/g, '').slice(-10);
 
     if (!name.trim() || cleanPhone.length < 10) {
       setCustError('Please enter your full name and a valid 10-digit phone number.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+    if (email.trim() && !email.includes('@')) {
       setCustError('Please enter a valid email address.');
       return;
     }
@@ -102,8 +104,8 @@ export function AuthGate({
 
     const existing = customers.find(
       (c) =>
-        c.phone.replace(/\D/g, '') === cleanPhone ||
-        (c.email && c.email.trim().toLowerCase() === email.trim().toLowerCase())
+        c.phone.replace(/\D/g, '').slice(-10) === cleanPhone ||
+        (email.trim() && c.email && c.email.trim().toLowerCase() === email.trim().toLowerCase())
     );
     if (existing) {
       setCustError('An account with this phone or email already exists. Please Sign In.');
@@ -113,7 +115,7 @@ export function AuthGate({
     const created = onRegisterCustomer({
       name: name.trim(),
       phone: cleanPhone,
-      email: email.trim(),
+      email: email.trim() || undefined,
       whatsappNumber: cleanWa,
       password: regPassword.trim(),
       note: address.trim(),
@@ -261,11 +263,10 @@ export function AuthGate({
                   </label>
                   <label>
                     <span className="field-label">
-                      <Mail size={14} aria-hidden="true" /> Email *
+                      <Mail size={14} aria-hidden="true" /> Email (optional)
                     </span>
                     <input
                       type="email"
-                      required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="name@example.com"

@@ -443,8 +443,9 @@ export function App() {
   }, [loggedInCustomer, state.bills, state.creditPayments]);
 
   const effectiveCustomerMode = isCustomerMode || authSession?.role === 'customer';
+  const needsCustomerAuth = isCustomerMode && authSession?.role !== 'customer';
 
-  if (!authSession || (authSession.role === 'customer' && !loggedInCustomer)) {
+  if (!authSession || needsCustomerAuth || (authSession.role === 'customer' && !loggedInCustomer)) {
     return (
       <AuthGate
         settings={state.settings}
