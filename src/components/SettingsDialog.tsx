@@ -126,6 +126,24 @@ export function SettingsDialog({
         </label>
         <div className="form-row-2">
           <label>
+            Store Login Email
+            <input
+              type="email"
+              value={form.ownerEmail ?? 'store@graminshop.in'}
+              onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })}
+            />
+          </label>
+          <label>
+            Store Login Password
+            <input
+              type="password"
+              value={form.ownerPassword ?? '1234'}
+              onChange={(e) => setForm({ ...form, ownerPassword: e.target.value })}
+            />
+          </label>
+        </div>
+        <div className="form-row-2">
+          <label>
             Counter PIN Lock (optional 4 digits)
             <input
               type="password"

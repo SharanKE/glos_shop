@@ -7,6 +7,8 @@ export interface ShopSettings {
   upiId: string;
   phone: string;
   address: string;
+  ownerEmail?: string;
+  ownerPassword?: string;
   language?: LanguageCode;
   counterPin?: string;
   supabaseUrl?: string;
@@ -40,6 +42,9 @@ export interface Customer {
   id: string;
   name: string;
   phone: string;
+  email?: string;
+  whatsappNumber?: string;
+  password?: string;
   note: string;
   createdAt: string;
 }
@@ -84,8 +89,11 @@ export interface CreditPayment {
 
 export interface OnlineOrder {
   id: string;
+  customerId?: string;
   customerName: string;
   phone: string;
+  email?: string;
+  whatsappNumber?: string;
   addressNote: string;
   deliveryType: 'pickup' | 'delivery';
   items: BillItem[];

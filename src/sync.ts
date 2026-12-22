@@ -9,8 +9,11 @@ create table if not exists store_snapshot (
 
 create table if not exists online_orders (
   id text primary key,
+  customer_id text,
   customer_name text not null,
   phone text not null,
+  email text,
+  whatsapp_number text,
   address_note text,
   delivery_type text not null,
   items jsonb not null,
@@ -69,8 +72,11 @@ export async function pullOnlineOrdersFromSupabase(
   if (!res.ok) return [];
   const rows = (await res.json()) as Array<{
     id: string;
+    customer_id?: string;
     customer_name: string;
     phone: string;
+    email?: string;
+    whatsapp_number?: string;
     address_note?: string;
     delivery_type: 'pickup' | 'delivery';
     items: OnlineOrder['items'];
@@ -80,8 +86,11 @@ export async function pullOnlineOrdersFromSupabase(
   }>;
   return rows.map((r) => ({
     id: r.id,
+    customerId: r.customer_id,
     customerName: r.customer_name,
     phone: r.phone,
+    email: r.email,
+    whatsappNumber: r.whatsapp_number,
     addressNote: r.address_note ?? '',
     deliveryType: r.delivery_type,
     items: r.items,
@@ -102,8 +111,11 @@ export async function pushOnlineOrderToSupabase(
     headers: getHeaders(settings),
     body: JSON.stringify({
       id: order.id,
+      customer_id: order.customerId,
       customer_name: order.customerName,
       phone: order.phone,
+      email: order.email,
+      whatsapp_number: order.whatsappNumber,
       address_note: order.addressNote,
       delivery_type: order.deliveryType,
       items: order.items,

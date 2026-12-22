@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { ShoppingBag, Check, PackageCheck, Plus, Minus, Receipt } from 'lucide-react';
-import type { BillItem, OnlineOrder, Product, ProductVariant, ShopSettings } from '../types';
+import { ShoppingBag, Check, PackageCheck, Plus, Minus, Receipt, MessageCircle, LogOut } from 'lucide-react';
+import type { BillItem, Customer, OnlineOrder, Product, ProductVariant, ShopSettings } from '../types';
 import {
   formatDateShort,
   formatINR,
   getCartLineKey,
   getProductPriceSummary,
+  normalizeIndianPhone,
   useDialogLightDismiss,
 } from '../utils';
 import { getProductPhoto } from '../itemPhotos';
@@ -15,6 +16,9 @@ interface StorefrontViewProps {
   products: Product[];
   orders: OnlineOrder[];
   customerOnly?: boolean;
+  loggedInCustomer?: Customer | null;
+  customerDueBalance?: number;
+  onLogoutCustomer?: () => void;
   onSubmitOrder: (order: Omit<OnlineOrder, 'id' | 'status' | 'createdAt'>) => void;
   onUpdateOrderStatus: (orderId: string, status: OnlineOrder['status']) => void;
   onLoadOrderToBill: (order: OnlineOrder) => void;
@@ -25,6 +29,9 @@ export function StorefrontView({
   products,
   orders,
   customerOnly = false,
+  loggedInCustomer = null,
+  customerDueBalance = 0,
+  onLogoutCustomer,
   onSubmitOrder,
   onUpdateOrderStatus,
   onLoadOrderToBill,
@@ -33,9 +40,13 @@ export function StorefrontView({
     customerOnly ? 'customer-preview' : 'orders'
   );
   const [basket, setBasket] = useState<BillItem[]>([]);
-  const [custName, setCustName] = useState('');
-  const [custPhone, setCustPhone] = useState('');
-  const [addressNote, setAddressNote] = useState('');
+  const [custName, setCustName] = useState(loggedInCustomer?.name ?? '');
+  const [custPhone, setCustPhone] = useState(loggedInCustomer?.phone ?? '');
+  const [custEmail, setCustEmail] = useState(loggedInCustomer?.email ?? '');
+  const [custWhatsapp, setCustWhatsapp] = useState(
+    loggedInCustomer?.whatsappNumber ?? loggedInCustomer?.phone ?? ''
+  );
+  const [addressNote, setAddressNote] = useState(loggedInCustomer?.note ?? '');
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('pickup');
   const [orderPlacedMsg, setOrderPlacedMsg] = useState('');
 
@@ -89,21 +100,37 @@ export function StorefrontView({
 
   function handlePlaceOrder(e: React.FormEvent) {
     e.preventDefault();
-    if (basket.length === 0 || !custName.trim() || !custPhone.trim()) return;
+    const resolvedName = loggedInCustomer?.name || custName.trim();
+    const resolvedPhone = loggedInCustomer?.phone || custPhone.trim();
+    if (basket.length === 0 || !resolvedName || !resolvedPhone) return;
     onSubmitOrder({
-      customerName: custName.trim(),
-      phone: custPhone.trim(),
-      addressNote: addressNote.trim(),
+      customerId: loggedInCustomer?.id,
+      customerName: resolvedName,
+      phone: resolvedPhone,
+      email: loggedInCustomer?.email || custEmail.trim() || undefined,
+      whatsappNumber: loggedInCustomer?.whatsappNumber || custWhatsapp.trim() || resolvedPhone,
+      addressNote: addressNote.trim() || loggedInCustomer?.note || '',
       deliveryType,
       items: basket,
       total: basketTotal,
     });
     setBasket([]);
-    setCustName('');
-    setCustPhone('');
-    setAddressNote('');
-    setOrderPlacedMsg('Order sent to the shop counter!');
+    if (!loggedInCustomer) {
+      setCustName('');
+      setCustPhone('');
+      setCustEmail('');
+      setCustWhatsapp('');
+      setAddressNote('');
+    }
+    setOrderPlacedMsg('Order sent to the store account!');
   }
+
+  const myOrders = useMemo(() => {
+    if (!loggedInCustomer) return [];
+    return orders.filter(
+      (o) => o.customerId === loggedInCustomer.id || o.phone === loggedInCustomer.phone
+    );
+  }, [orders, loggedInCustomer]);
 
   return (
     <div className="storefront-page">
@@ -148,6 +175,12 @@ export function StorefrontView({
                         {order.addressNote ? ` • ${order.addressNote}` : ''} •{' '}
                         {formatDateShort(order.createdAt)}
                       </p>
+                      {(order.email || order.whatsappNumber) && (
+                        <p className="muted">
+                          {order.whatsappNumber ? `WhatsApp: ${order.whatsappNumber}` : ''}
+                          {order.email ? ` • ${order.email}` : ''}
+                        </p>
+                      )}
                       <p className="order-items-line">
                         {order.items.map((i) => `${i.name} × ${i.qty} ${i.unit}`).join(', ')}
                       </p>
@@ -166,6 +199,22 @@ export function StorefrontView({
                       >
                         <Receipt size={15} aria-hidden="true" /> Load into Billing
                       </button>
+                    )}
+                    {(order.whatsappNumber || order.phone) && (
+                      <a
+                        href={`https://wa.me/${normalizeIndianPhone(
+                          order.whatsappNumber || order.phone
+                        )}?text=${encodeURIComponent(
+                          `Namaste ${order.customerName} ji, your order of ${formatINR(
+                            order.total
+                          )} at ${settings.shopName} is ${order.status}.`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-whatsapp btn-sm"
+                      >
+                        <MessageCircle size={15} aria-hidden="true" /> WhatsApp
+                      </a>
                     )}
                     {order.status === 'pending' && (
                       <button
@@ -195,8 +244,33 @@ export function StorefrontView({
         <div className="billing-grid">
           <section className="panel">
             <div className="storefront-banner">
-              <h2>{settings.shopName}</h2>
-              <p className="muted">{settings.address}</p>
+              <div className="panel-header">
+                <div>
+                  <h2>{settings.shopName}</h2>
+                  <p className="muted">{settings.address}</p>
+                </div>
+                {loggedInCustomer && onLogoutCustomer && (
+                  <button type="button" className="btn-secondary btn-sm" onClick={onLogoutCustomer}>
+                    <LogOut size={14} aria-hidden="true" /> Logout ({loggedInCustomer.name})
+                  </button>
+                )}
+              </div>
+              {loggedInCustomer && (
+                <div className="customer-profile-strip">
+                  <span>
+                    <strong>{loggedInCustomer.name}</strong> • {loggedInCustomer.phone}
+                    {loggedInCustomer.whatsappNumber
+                      ? ` • WA: ${loggedInCustomer.whatsappNumber}`
+                      : ''}
+                    {loggedInCustomer.email ? ` • ${loggedInCustomer.email}` : ''}
+                  </span>
+                  {customerDueBalance > 0 && (
+                    <span className="stock-tag low">
+                      Pending Udhaar: {formatINR(customerDueBalance)}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <div className="product-grid">
               {products.map((p) => (
@@ -281,23 +355,42 @@ export function StorefrontView({
             </div>
 
             <form className="modal-form" onSubmit={handlePlaceOrder}>
-              <input
-                type="text"
-                required
-                placeholder="Your Name *"
-                value={custName}
-                onChange={(e) => setCustName(e.target.value)}
-                aria-label="Customer name"
-              />
-              <input
-                type="tel"
-                inputMode="tel"
-                required
-                placeholder="Phone Number *"
-                value={custPhone}
-                onChange={(e) => setCustPhone(e.target.value)}
-                aria-label="Customer phone number"
-              />
+              {!loggedInCustomer && (
+                <>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Your Name *"
+                    value={custName}
+                    onChange={(e) => setCustName(e.target.value)}
+                    aria-label="Customer name"
+                  />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    placeholder="Phone Number *"
+                    value={custPhone}
+                    onChange={(e) => setCustPhone(e.target.value)}
+                    aria-label="Customer phone number"
+                  />
+                  <input
+                    type="email"
+                    placeholder="Email (optional)"
+                    value={custEmail}
+                    onChange={(e) => setCustEmail(e.target.value)}
+                    aria-label="Customer email"
+                  />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="WhatsApp Number (if different)"
+                    value={custWhatsapp}
+                    onChange={(e) => setCustWhatsapp(e.target.value)}
+                    aria-label="Customer WhatsApp number"
+                  />
+                </>
+              )}
               <select
                 value={deliveryType}
                 onChange={(e) => setDeliveryType(e.target.value as 'pickup' | 'delivery')}
@@ -318,9 +411,28 @@ export function StorefrontView({
                 className="btn-primary"
                 disabled={basket.length === 0}
               >
-                Place Order ({formatINR(basketTotal)})
+                Send Order to Store ({formatINR(basketTotal)})
               </button>
             </form>
+
+            {loggedInCustomer && myOrders.length > 0 && (
+              <div className="my-orders-box">
+                <h3>My Order Requests ({myOrders.length})</h3>
+                <ul className="ledger-list">
+                  {myOrders.slice(0, 5).map((o) => (
+                    <li key={o.id} className="ledger-item">
+                      <div>
+                        <strong>{formatDateShort(o.createdAt)}</strong> • {formatINR(o.total)}
+                        <div className="muted">
+                          {o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}
+                        </div>
+                      </div>
+                      <span className={`status-pill ${o.status}`}>{o.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
         </div>
       )}

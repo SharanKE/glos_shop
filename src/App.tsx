@@ -11,6 +11,7 @@ import {
   BarChart3,
   AlertTriangle,
   Lock,
+  LogOut,
 } from 'lucide-react';
 import { DEFAULT_STORE_STATE, loadStoreState, saveStoreState } from './storage';
 import type { Bill, BillItem, CreditPayment, Customer, OnlineOrder, Product, ShopSettings, StoreState } from './types';
@@ -22,6 +23,7 @@ import {
   pushOnlineOrderToSupabase,
   pushSnapshotToSupabase,
 } from './sync';
+import { AuthGate } from './components/AuthGate';
 import { BillingView } from './components/BillingView';
 import { UdhaarView } from './components/UdhaarView';
 import { InventoryView } from './components/InventoryView';
@@ -30,6 +32,8 @@ import { SalesHistoryView } from './components/SalesHistoryView';
 import { SettingsDialog } from './components/SettingsDialog';
 
 type TabKey = 'billing' | 'udhaar' | 'sales' | 'inventory' | 'storefront';
+type AuthSession = { role: 'store' } | { role: 'customer'; customerId: string };
+const SESSION_KEY = 'gramin_store_auth_session_v1';
 
 export function App() {
   const [state, setState] = useState<StoreState>(DEFAULT_STORE_STATE);
@@ -41,6 +45,14 @@ export function App() {
   const [isCustomerMode] = useState(
     () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'customer'
   );
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      return raw ? (JSON.parse(raw) as AuthSession) : null;
+    } catch {
+      return null;
+    }
+  });
   const [syncing, setSyncing] = useState(false);
 
   // PIN Lock modal
@@ -66,8 +78,35 @@ export function App() {
 
   useEffect(() => {
     if (!loaded) return;
-    saveStoreState(state);
+    saveStoreState(state).then(() => {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const ch = new BroadcastChannel('gramin-store-sync');
+        ch.postMessage('updated');
+        ch.close();
+      }
+    });
   }, [state, loaded]);
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel('gramin-store-sync');
+    ch.onmessage = () => {
+      loadStoreState().then((fresh) => setState(fresh));
+    };
+    return () => ch.close();
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (authSession) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(authSession));
+      } else {
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }, [authSession]);
 
   useEffect(() => {
     const goOnline = () => setIsOnline(true);
@@ -393,6 +432,30 @@ export function App() {
   }
 
   const needsSetup = state.settings.upiId === 'shopkeeper@upi';
+  const loggedInCustomer = useMemo(() => {
+    if (authSession?.role !== 'customer') return null;
+    return state.customers.find((c) => c.id === authSession.customerId) ?? null;
+  }, [authSession, state.customers]);
+
+  const loggedInCustomerDue = useMemo(() => {
+    if (!loggedInCustomer) return 0;
+    return getCustomerDueSummary(loggedInCustomer.id, state.bills, state.creditPayments).balance;
+  }, [loggedInCustomer, state.bills, state.creditPayments]);
+
+  const effectiveCustomerMode = isCustomerMode || authSession?.role === 'customer';
+
+  if (!authSession || (authSession.role === 'customer' && !loggedInCustomer)) {
+    return (
+      <AuthGate
+        settings={state.settings}
+        customers={state.customers}
+        initialPortal={isCustomerMode ? 'customer' : 'store'}
+        onLoginStore={() => setAuthSession({ role: 'store' })}
+        onLoginCustomer={(c) => setAuthSession({ role: 'customer', customerId: c.id })}
+        onRegisterCustomer={handleAddCustomer}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -427,7 +490,7 @@ export function App() {
             {state.settings.language === 'hi' ? 'EN' : 'हिन्दी'}
           </button>
 
-          {!isCustomerMode && unsyncedCount > 0 && (
+          {!effectiveCustomerMode && unsyncedCount > 0 && (
             <button
               type="button"
               className="btn-secondary btn-sm"
@@ -439,7 +502,7 @@ export function App() {
             </button>
           )}
 
-          {!isCustomerMode && (
+          {!effectiveCustomerMode && (
             <button
               type="button"
               className="btn-secondary btn-sm"
@@ -448,10 +511,18 @@ export function App() {
               <Settings size={15} aria-hidden="true" /> {t(state.settings.language, 'settingsBtn')}
             </button>
           )}
+
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => setAuthSession(null)}
+          >
+            <LogOut size={14} aria-hidden="true" /> Logout
+          </button>
         </div>
       </header>
 
-      {!isCustomerMode && needsSetup && (
+      {!effectiveCustomerMode && needsSetup && (
         <div className="warning-banner no-print" role="status">
           <AlertTriangle size={18} aria-hidden="true" />
           <div className="setup-banner-row">
@@ -470,7 +541,7 @@ export function App() {
         </div>
       )}
 
-      {!isCustomerMode && (
+      {!effectiveCustomerMode && (
         <nav className="main-nav no-print" aria-label="Main sections">
           <button
             type="button"
@@ -519,12 +590,15 @@ export function App() {
       )}
 
       <main className="main-content">
-        {isCustomerMode ? (
+        {effectiveCustomerMode ? (
           <StorefrontView
             settings={state.settings}
             products={state.products}
             orders={state.onlineOrders}
             customerOnly
+            loggedInCustomer={loggedInCustomer}
+            customerDueBalance={loggedInCustomerDue}
+            onLogoutCustomer={() => setAuthSession(null)}
             onSubmitOrder={handleSubmitOnlineOrder}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onLoadOrderToBill={handleLoadOrderToBill}

@@ -12,6 +12,8 @@ export const DEFAULT_STORE_STATE: StoreState = {
     upiId: 'shopkeeper@upi',
     phone: '9876543210',
     address: 'Main Bazaar Road, Rampur Village',
+    ownerEmail: 'store@graminshop.in',
+    ownerPassword: '1234',
   },
   products: [
     { id: 'p1', name: 'Chakki Atta (Wheat Flour)', price: 42, unit: 'kg', stock: 85, lowStockAt: 20, category: 'Grains & Flour', barcode: '890101' },

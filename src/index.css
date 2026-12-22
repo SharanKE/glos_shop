@@ -752,6 +752,94 @@ a.btn-whatsapp {
   margin-block-start: 0.75rem;
 }
 
+.auth-shell {
+  min-block-size: 100dvb;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.auth-card {
+  inline-size: min(520px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--primary);
+}
+
+.auth-brand h1 {
+  font-size: 1.25rem;
+  color: var(--text);
+}
+
+.auth-portal-tabs {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.auth-portal-tabs .pill {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.75rem;
+}
+
+.cust-auth-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.auth-hint {
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.customer-profile-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface-alt);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.my-orders-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-block-start: 0.75rem;
+  padding-block-start: 0.75rem;
+  border-top: 1px dashed var(--border);
+}
+
+.my-orders-box h3 {
+  font-size: 0.95rem;
+}
+
 .cart-item-name {
   font-weight: 600;
   font-size: 0.9rem;
