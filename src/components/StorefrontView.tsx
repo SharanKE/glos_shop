@@ -470,17 +470,7 @@ export function StorefrontView({
                   {filteredProducts.map((p) => {
                     const qtyInCart = getProductQtyInBasket(p);
                     const hasVariants = Boolean(p.variants && p.variants.length > 0);
-                    const filteredOrders = useMemo(() => {
-    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
-    const rank = { pending: 0, packed: 1, completed: 2 };
-    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
-  }, [orders, orderFilter]);
-
-  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
-  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
-  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
-
-  return (
+                    return (
                       <article key={p.id} className="cust-item-card">
                         <div className="cust-item-media">
                           <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
@@ -567,17 +557,7 @@ export function StorefrontView({
                   {filteredProducts.map((p) => {
                     const qtyInCart = getProductQtyInBasket(p);
                     const hasVariants = Boolean(p.variants && p.variants.length > 0);
-                    const filteredOrders = useMemo(() => {
-    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
-    const rank = { pending: 0, packed: 1, completed: 2 };
-    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
-  }, [orders, orderFilter]);
-
-  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
-  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
-  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
-
-  return (
+                    return (
                       <article key={p.id} className="cust-item-card">
                         <div className="cust-item-media">
                           <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
@@ -758,17 +738,7 @@ export function StorefrontView({
         <div className="cart-list">
           {basket.map((item) => {
             const key = getCartLineKey(item.productId, item.variantId);
-            const filteredOrders = useMemo(() => {
-    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
-    const rank = { pending: 0, packed: 1, completed: 2 };
-    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
-  }, [orders, orderFilter]);
-
-  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
-  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
-  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
-
-  return (
+            return (
               <div key={key} className="cart-row-wrap">
                 <div className="cart-row">
                   <div className="cart-item-info">
