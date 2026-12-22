@@ -1,6 +1,6 @@
 {
-  "name": "Gramin Store POS",
-  "short_name": "Store POS",
+  "name": "Eshwar Store",
+  "short_name": "Eshwar Store",
   "description": "Offline-first billing, dynamic UPI QR, and customer credit (udhaar) book for village general stores.",
   "start_url": "/",
   "display": "standalone",

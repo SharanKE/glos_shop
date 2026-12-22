@@ -8,10 +8,10 @@ const LOCAL_FALLBACK_KEY = 'gramin_store_pos_fallback_v1';
 
 export const DEFAULT_STORE_STATE: StoreState = {
   settings: {
-    shopName: 'Shree Ganesh Kirana Store',
+    shopName: 'Eshwar Store',
     upiId: 'shopkeeper@upi',
     phone: '9876543210',
-    address: 'Main Bazaar Road, Rampur Village',
+    address: 'Near Maramma Gudi Temple, Kurudihalli',
     ownerEmail: 'store@graminshop.in',
     ownerPassword: '1234',
   },
@@ -193,6 +193,29 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
+function migrateDefaultBranding(state: StoreState): StoreState {
+  if (
+    state.settings.shopName === 'Shree Ganesh Kirana Store' ||
+    state.settings.address === 'Main Bazaar Road, Rampur Village'
+  ) {
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        shopName:
+          state.settings.shopName === 'Shree Ganesh Kirana Store'
+            ? 'Eshwar Store'
+            : state.settings.shopName,
+        address:
+          state.settings.address === 'Main Bazaar Road, Rampur Village'
+            ? 'Near Maramma Gudi Temple, Kurudihalli'
+            : state.settings.address,
+      },
+    };
+  }
+  return state;
+}
+
 export async function loadStoreState(): Promise<StoreState> {
   try {
     const db = await openDatabase();
@@ -202,19 +225,25 @@ export async function loadStoreState(): Promise<StoreState> {
       const req = store.get(STATE_KEY);
       req.onsuccess = () => {
         if (req.result) {
-          resolve(req.result as StoreState);
+          resolve(migrateDefaultBranding(req.result as StoreState));
         } else {
           resolve(DEFAULT_STORE_STATE);
         }
       };
       req.onerror = () => {
         const fallback = localStorage.getItem(LOCAL_FALLBACK_KEY);
-        resolve(fallback ? (JSON.parse(fallback) as StoreState) : DEFAULT_STORE_STATE);
+        resolve(
+          fallback
+            ? migrateDefaultBranding(JSON.parse(fallback) as StoreState)
+            : DEFAULT_STORE_STATE
+        );
       };
     });
   } catch {
     const fallback = localStorage.getItem(LOCAL_FALLBACK_KEY);
-    return fallback ? (JSON.parse(fallback) as StoreState) : DEFAULT_STORE_STATE;
+    return fallback
+      ? migrateDefaultBranding(JSON.parse(fallback) as StoreState)
+      : DEFAULT_STORE_STATE;
   }
 }
 
