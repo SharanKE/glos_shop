@@ -1,5 +1,20 @@
 import { useMemo, useRef, useState } from 'react';
-import { ShoppingBag, Check, PackageCheck, Plus, Minus, Receipt, MessageCircle, LogOut } from 'lucide-react';
+import {
+  ShoppingBag,
+  Check,
+  PackageCheck,
+  Plus,
+  Minus,
+  Receipt,
+  MessageCircle,
+  LogOut,
+  Search,
+  LayoutGrid,
+  Home,
+  RotateCcw,
+  ArrowLeft,
+  Truck,
+} from 'lucide-react';
 import type { BillItem, Customer, OnlineOrder, Product, ProductVariant, ShopSettings } from '../types';
 import {
   formatDateShort,
@@ -39,6 +54,12 @@ export function StorefrontView({
   const [subTab, setSubTab] = useState<'orders' | 'customer-preview'>(
     customerOnly ? 'customer-preview' : 'orders'
   );
+
+  // Customer app navigation: 'home' (categories + all), 'category' (sidebar + 2-col grid), 'my-orders'
+  const [custScreen, setCustScreen] = useState<'home' | 'category' | 'my-orders'>('home');
+  const [activeCategory, setActiveCategory] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState('');
+
   const [basket, setBasket] = useState<BillItem[]>([]);
   const [custName, setCustName] = useState(loggedInCustomer?.name ?? '');
   const [custPhone, setCustPhone] = useState(loggedInCustomer?.phone ?? '');
@@ -47,12 +68,45 @@ export function StorefrontView({
     loggedInCustomer?.whatsappNumber ?? loggedInCustomer?.phone ?? ''
   );
   const [addressNote, setAddressNote] = useState(loggedInCustomer?.note ?? '');
-  const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('pickup');
+  const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('delivery');
   const [orderPlacedMsg, setOrderPlacedMsg] = useState('');
 
   const variantDialogRef = useRef<HTMLDialogElement | null>(null);
   const [pickerProduct, setPickerProduct] = useState<Product | null>(null);
+  const checkoutDialogRef = useRef<HTMLDialogElement | null>(null);
+
   useDialogLightDismiss(variantDialogRef, () => setPickerProduct(null));
+  useDialogLightDismiss(checkoutDialogRef, () => {});
+
+  const categories = useMemo(() => {
+    const map = new Map<string, Product>();
+    for (const p of products) {
+      if (!map.has(p.category)) {
+        map.set(p.category, p);
+      }
+    }
+    return Array.from(map.entries()).map(([name, sample]) => ({
+      name,
+      photo: getProductPhoto(sample),
+      count: products.filter((p) => p.category === name).length,
+    }));
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      const matchesCat = activeCategory === 'All' || p.category === activeCategory;
+      if (!q) return matchesCat;
+      const matchesParent = p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+      const matchesVariant = p.variants?.some((v) => v.name.toLowerCase().includes(q)) ?? false;
+      return matchesCat && (matchesParent || matchesVariant);
+    });
+  }, [products, activeCategory, searchQuery]);
+
+  const basketCount = useMemo(
+    () => basket.reduce((sum, item) => sum + item.qty, 0),
+    [basket]
+  );
 
   const basketTotal = useMemo(
     () => Math.round(basket.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100,
@@ -98,6 +152,12 @@ export function StorefrontView({
     );
   }
 
+  function getProductQtyInBasket(p: Product): number {
+    return basket
+      .filter((i) => i.productId === p.id)
+      .reduce((sum, i) => sum + i.qty, 0);
+  }
+
   function handlePlaceOrder(e: React.FormEvent) {
     e.preventDefault();
     const resolvedName = loggedInCustomer?.name || custName.trim();
@@ -122,7 +182,9 @@ export function StorefrontView({
       setCustWhatsapp('');
       setAddressNote('');
     }
-    setOrderPlacedMsg('Order sent to the store account!');
+    checkoutDialogRef.current?.close();
+    setOrderPlacedMsg('Order sent to Eshwar Store! We will pack it shortly.');
+    setCustScreen('my-orders');
   }
 
   const myOrders = useMemo(() => {
@@ -131,6 +193,11 @@ export function StorefrontView({
       (o) => o.customerId === loggedInCustomer.id || o.phone === loggedInCustomer.phone
     );
   }, [orders, loggedInCustomer]);
+
+  function openCategoryBrowse(categoryName: string) {
+    setActiveCategory(categoryName);
+    setCustScreen('category');
+  }
 
   return (
     <div className="storefront-page">
@@ -241,202 +308,304 @@ export function StorefrontView({
           </div>
         </section>
       ) : (
-        <div className="billing-grid">
-          <section className="panel">
-            <div className="storefront-banner">
-              <div className="panel-header">
-                <div>
-                  <h2>{settings.shopName}</h2>
-                  <p className="muted">{settings.address}</p>
-                </div>
-                {loggedInCustomer && onLogoutCustomer && (
-                  <button type="button" className="btn-secondary btn-sm" onClick={onLogoutCustomer}>
-                    <LogOut size={14} aria-hidden="true" /> Logout ({loggedInCustomer.name})
-                  </button>
-                )}
+        <div className="cust-app">
+          {/* Top Delivery Banner & Profile */}
+          <div className="cust-hero-bar">
+            <div className="cust-hero-top">
+              <div>
+                <h2>{settings.shopName}</h2>
+                <p className="muted">{settings.address}</p>
               </div>
-              {loggedInCustomer && (
-                <div className="customer-profile-strip">
-                  <span>
-                    <strong>{loggedInCustomer.name}</strong> • {loggedInCustomer.phone}
-                    {loggedInCustomer.whatsappNumber
-                      ? ` • WA: ${loggedInCustomer.whatsappNumber}`
-                      : ''}
-                    {loggedInCustomer.email ? ` • ${loggedInCustomer.email}` : ''}
-                  </span>
-                  {customerDueBalance > 0 && (
-                    <span className="stock-tag low">
-                      Pending Udhaar: {formatINR(customerDueBalance)}
-                    </span>
-                  )}
-                </div>
+              {loggedInCustomer && onLogoutCustomer && (
+                <button type="button" className="btn-secondary btn-sm" onClick={onLogoutCustomer}>
+                  <LogOut size={14} aria-hidden="true" /> {loggedInCustomer.name}
+                </button>
               )}
             </div>
-            <div className="product-grid">
-              {products.map((p) => (
-                <div key={p.id} className="product-card static-card">
-                  <img
-                    src={getProductPhoto(p)}
-                    alt={p.name}
-                    width={120}
-                    height={90}
-                    className="product-photo"
-                  />
-                  <div className="product-name">
-                    {p.name}
-                    {p.variants && p.variants.length > 0 && (
-                      <span className="variant-pill">{p.variants.length} brands/packs</span>
-                    )}
-                  </div>
-                  <div className="product-meta">
-                    <span className="product-price">{getProductPriceSummary(p)}</span>
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={() => addToBasket(p)}
-                    >
-                      <Plus size={14} aria-hidden="true" />{' '}
-                      {p.variants && p.variants.length > 0 ? 'Choose' : 'Add'}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
 
-          <section className="panel">
-            <h2>
-              <ShoppingBag size={18} aria-hidden="true" /> Customer Basket
-            </h2>
-            {orderPlacedMsg && (
-              <div className="success-banner" role="status">
-                {orderPlacedMsg}
+            {customerDueBalance > 0 && (
+              <div className="cust-due-strip">
+                <span>Pending Udhaar Balance:</span>
+                <strong>{formatINR(customerDueBalance)}</strong>
               </div>
             )}
-            <div className="cart-list">
-              {basket.length === 0 ? (
-                <p className="empty-hint">Add items to test placing a customer order.</p>
-              ) : (
-                basket.map((item) => {
-                  const key = getCartLineKey(item.productId, item.variantId);
-                  return (
-                    <div key={key} className="cart-row">
-                      <div className="cart-item-info">
-                        <div className="cart-item-name">{item.name}</div>
-                        <div className="cart-item-sub">{formatINR(item.price)}</div>
-                      </div>
-                      <div className="qty-controls">
-                        <button
-                          type="button"
-                          aria-label={`Decrease ${item.name}`}
-                          onClick={() => changeBasketQty(key, -1)}
-                        >
-                          <Minus size={14} aria-hidden="true" />
-                        </button>
-                        <span>{item.qty}</span>
-                        <button
-                          type="button"
-                          aria-label={`Increase ${item.name}`}
-                          onClick={() => changeBasketQty(key, 1)}
-                        >
-                          <Plus size={14} aria-hidden="true" />
-                        </button>
-                      </div>
-                      <div className="cart-line-total">{formatINR(item.price * item.qty)}</div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
 
-            <div className="bill-total-box">
-              <span>Order Total</span>
-              <strong>{formatINR(basketTotal)}</strong>
-            </div>
-
-            <form className="modal-form" onSubmit={handlePlaceOrder}>
-              {!loggedInCustomer && (
-                <>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Your Name *"
-                    value={custName}
-                    onChange={(e) => setCustName(e.target.value)}
-                    aria-label="Customer name"
-                  />
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    required
-                    placeholder="Phone Number *"
-                    value={custPhone}
-                    onChange={(e) => setCustPhone(e.target.value)}
-                    aria-label="Customer phone number"
-                  />
-                  <input
-                    type="email"
-                    placeholder="Email (optional)"
-                    value={custEmail}
-                    onChange={(e) => setCustEmail(e.target.value)}
-                    aria-label="Customer email"
-                  />
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    placeholder="WhatsApp Number (if different)"
-                    value={custWhatsapp}
-                    onChange={(e) => setCustWhatsapp(e.target.value)}
-                    aria-label="Customer WhatsApp number"
-                  />
-                </>
-              )}
-              <select
-                value={deliveryType}
-                onChange={(e) => setDeliveryType(e.target.value as 'pickup' | 'delivery')}
-                aria-label="Delivery type"
-              >
-                <option value="pickup">I will pick up from shop</option>
-                <option value="delivery">Deliver to my home</option>
-              </select>
+            <search className="cust-search-box">
+              <Search size={18} aria-hidden="true" />
               <input
-                type="text"
-                placeholder="House / Landmark note"
-                value={addressNote}
-                onChange={(e) => setAddressNote(e.target.value)}
-                aria-label="Address or landmark"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (e.target.value.trim() && custScreen === 'my-orders') {
+                    setCustScreen('home');
+                  }
+                }}
+                placeholder="Search 'Basmati Rice', 'Good Day', 'Oil'..."
+                aria-label="Search store items"
               />
-              <button
-                type="submit"
-                className="btn-primary"
-                disabled={basket.length === 0}
-              >
-                Send Order to Store ({formatINR(basketTotal)})
-              </button>
-            </form>
+            </search>
+          </div>
 
-            {loggedInCustomer && myOrders.length > 0 && (
-              <div className="my-orders-box">
-                <h3>My Order Requests ({myOrders.length})</h3>
+          {orderPlacedMsg && (
+            <div className="success-banner" role="status">
+              <Check size={18} aria-hidden="true" />
+              <strong>{orderPlacedMsg}</strong>
+            </div>
+          )}
+
+          {/* Screen 1: Home / Visual Categories + Popular Items */}
+          {custScreen === 'home' && (
+            <div className="cust-home-sections">
+              {!searchQuery.trim() && (
+                <section className="cust-section">
+                  <div className="cust-section-head">
+                    <h3>Shop by Category</h3>
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => openCategoryBrowse('All')}
+                    >
+                      View All →
+                    </button>
+                  </div>
+                  <div className="cust-cat-grid">
+                    {categories.map((cat) => (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        className="cust-cat-tile"
+                        onClick={() => openCategoryBrowse(cat.name)}
+                      >
+                        <div className="cust-cat-img-wrap">
+                          <img src={cat.photo} alt={cat.name} width={96} height={72} />
+                        </div>
+                        <span>{cat.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              <section className="cust-section">
+                <div className="cust-section-head">
+                  <h3>{searchQuery.trim() ? 'Search Results' : 'All Grocery Items'}</h3>
+                  <span className="badge">{filteredProducts.length} items</span>
+                </div>
+                <div className="cust-product-grid">
+                  {filteredProducts.map((p) => {
+                    const qtyInCart = getProductQtyInBasket(p);
+                    const hasVariants = Boolean(p.variants && p.variants.length > 0);
+                    return (
+                      <article key={p.id} className="cust-item-card">
+                        <div className="cust-item-media">
+                          <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
+                          <button
+                            type="button"
+                            className={`cust-add-fab ${qtyInCart > 0 ? 'has-qty' : ''}`}
+                            onClick={() => addToBasket(p)}
+                            aria-label={`Add ${p.name}`}
+                          >
+                            {qtyInCart > 0 ? (
+                              <span>{qtyInCart} +</span>
+                            ) : (
+                              <Plus size={18} aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                        <div className="cust-item-body">
+                          <div className="cust-item-chips">
+                            <span className="cust-chip">
+                              {hasVariants ? `${p.variants!.length} options` : p.unit}
+                            </span>
+                          </div>
+                          <div className="cust-item-price">{getProductPriceSummary(p)}</div>
+                          <h4 className="cust-item-title">{p.name}</h4>
+                          {hasVariants && (
+                            <p className="cust-item-sub">
+                              {p.variants!
+                                .slice(0, 2)
+                                .map((v) => v.name.split('(')[0].trim())
+                                .join(', ')}
+                              {p.variants!.length > 2 ? '…' : ''}
+                            </p>
+                          )}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </div>
+          )}
+
+          {/* Screen 2: Instamart-Style Left Category Sidebar + 2-Col Product Grid */}
+          {custScreen === 'category' && (
+            <section className="cust-cat-browser">
+              <div className="cust-cat-topbar">
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => {
+                    setActiveCategory('All');
+                    setCustScreen('home');
+                  }}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" /> Back
+                </button>
+                <h3>{activeCategory === 'All' ? 'All Categories' : activeCategory}</h3>
+              </div>
+
+              <div className="cust-split-layout">
+                <aside className="cust-sidebar" aria-label="Categories">
+                  <button
+                    type="button"
+                    className={`cust-side-item ${activeCategory === 'All' ? 'active' : ''}`}
+                    onClick={() => setActiveCategory('All')}
+                  >
+                    <LayoutGrid size={22} aria-hidden="true" />
+                    <span>All</span>
+                  </button>
+                  {categories.map((cat) => (
+                    <button
+                      key={cat.name}
+                      type="button"
+                      className={`cust-side-item ${activeCategory === cat.name ? 'active' : ''}`}
+                      onClick={() => setActiveCategory(cat.name)}
+                    >
+                      <img src={cat.photo} alt="" width={44} height={36} />
+                      <span>{cat.name}</span>
+                    </button>
+                  ))}
+                </aside>
+
+                <div className="cust-product-grid">
+                  {filteredProducts.map((p) => {
+                    const qtyInCart = getProductQtyInBasket(p);
+                    const hasVariants = Boolean(p.variants && p.variants.length > 0);
+                    return (
+                      <article key={p.id} className="cust-item-card">
+                        <div className="cust-item-media">
+                          <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
+                          <button
+                            type="button"
+                            className={`cust-add-fab ${qtyInCart > 0 ? 'has-qty' : ''}`}
+                            onClick={() => addToBasket(p)}
+                            aria-label={`Add ${p.name}`}
+                          >
+                            {qtyInCart > 0 ? (
+                              <span>{qtyInCart} +</span>
+                            ) : (
+                              <Plus size={18} aria-hidden="true" />
+                            )}
+                          </button>
+                        </div>
+                        <div className="cust-item-body">
+                          <div className="cust-item-chips">
+                            <span className="cust-chip">
+                              {hasVariants ? `${p.variants!.length} options` : p.unit}
+                            </span>
+                          </div>
+                          <div className="cust-item-price">{getProductPriceSummary(p)}</div>
+                          <h4 className="cust-item-title">{p.name}</h4>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Screen 3: My Orders */}
+          {custScreen === 'my-orders' && (
+            <section className="panel">
+              <h2>My Order Requests</h2>
+              {myOrders.length === 0 ? (
+                <p className="empty-hint">You haven&apos;t placed any orders yet.</p>
+              ) : (
                 <ul className="ledger-list">
-                  {myOrders.slice(0, 5).map((o) => (
+                  {myOrders.map((o) => (
                     <li key={o.id} className="ledger-item">
                       <div>
-                        <strong>{formatDateShort(o.createdAt)}</strong> • {formatINR(o.total)}
+                        <strong>{formatDateShort(o.createdAt)}</strong> •{' '}
+                        {o.deliveryType === 'delivery' ? 'Home Delivery' : 'Shop Pickup'}
                         <div className="muted">
-                          {o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}
+                          {o.items.map((i) => `${i.name} × ${i.qty} ${i.unit}`).join(', ')}
                         </div>
                       </div>
-                      <span className={`status-pill ${o.status}`}>{o.status}</span>
+                      <div className="ledger-amounts">
+                        <strong>{formatINR(o.total)}</strong>
+                        <span className={`status-pill ${o.status}`}>{o.status}</span>
+                      </div>
                     </li>
                   ))}
                 </ul>
+              )}
+            </section>
+          )}
+
+          {/* Sticky Free Delivery + Cart Bar + Bottom Nav */}
+          <div className="cust-sticky-footer">
+            {basketCount > 0 ? (
+              <button
+                type="button"
+                className="cust-cart-bar"
+                onClick={() => checkoutDialogRef.current?.showModal()}
+              >
+                <div>
+                  <strong>
+                    {basketCount} item{basketCount > 1 ? 's' : ''} • {formatINR(basketTotal)}
+                  </strong>
+                  <div className="cust-cart-sub">Tap to review basket &amp; send order</div>
+                </div>
+                <span className="cust-cart-cta">
+                  <ShoppingBag size={18} aria-hidden="true" /> View Basket →
+                </span>
+              </button>
+            ) : (
+              <div className="cust-promo-strip">
+                <Truck size={15} aria-hidden="true" />
+                <span>
+                  <strong>FREE DELIVERY</strong> around {settings.address}
+                </span>
               </div>
             )}
-          </section>
+
+            <nav className="cust-bottom-nav" aria-label="Customer navigation">
+              <button
+                type="button"
+                className={custScreen === 'home' ? 'active' : ''}
+                onClick={() => {
+                  setActiveCategory('All');
+                  setCustScreen('home');
+                }}
+              >
+                <Home size={18} aria-hidden="true" />
+                <span>Home</span>
+              </button>
+              <button
+                type="button"
+                className={custScreen === 'category' ? 'active' : ''}
+                onClick={() => openCategoryBrowse(categories[0]?.name ?? 'All')}
+              >
+                <LayoutGrid size={18} aria-hidden="true" />
+                <span>Categories</span>
+              </button>
+              <button
+                type="button"
+                className={custScreen === 'my-orders' ? 'active' : ''}
+                onClick={() => setCustScreen('my-orders')}
+              >
+                <RotateCcw size={18} aria-hidden="true" />
+                <span>My Orders ({myOrders.length})</span>
+              </button>
+            </nav>
+          </div>
         </div>
       )}
 
+      {/* Brand / Pack Picker Modal */}
       <dialog
         ref={variantDialogRef}
         closedby="any"
@@ -472,6 +641,123 @@ export function StorefrontView({
             ))}
           </div>
         )}
+      </dialog>
+
+      {/* Customer Basket & Checkout Modal */}
+      <dialog
+        ref={checkoutDialogRef}
+        closedby="any"
+        aria-labelledby="checkout-dialog-title"
+        className="modal-dialog"
+      >
+        <div className="modal-header">
+          <h1 id="checkout-dialog-title">Your Basket ({basketCount} items)</h1>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => checkoutDialogRef.current?.close()}
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="cart-list">
+          {basket.map((item) => {
+            const key = getCartLineKey(item.productId, item.variantId);
+            return (
+              <div key={key} className="cart-row-wrap">
+                <div className="cart-row">
+                  <div className="cart-item-info">
+                    <div className="cart-item-name">{item.name}</div>
+                    <div className="cart-item-sub">
+                      {formatINR(item.price)} / {item.unit}
+                    </div>
+                  </div>
+                  <div className="qty-controls">
+                    <button
+                      type="button"
+                      aria-label={`Decrease ${item.name}`}
+                      onClick={() => changeBasketQty(key, -1)}
+                    >
+                      <Minus size={14} aria-hidden="true" />
+                    </button>
+                    <span>{item.qty}</span>
+                    <button
+                      type="button"
+                      aria-label={`Increase ${item.name}`}
+                      onClick={() => changeBasketQty(key, 1)}
+                    >
+                      <Plus size={14} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="cart-line-total">{formatINR(item.price * item.qty)}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="bill-total-box">
+          <span>Order Total</span>
+          <strong>{formatINR(basketTotal)}</strong>
+        </div>
+
+        <form className="modal-form" onSubmit={handlePlaceOrder}>
+          {!loggedInCustomer && (
+            <>
+              <input
+                type="text"
+                required
+                placeholder="Your Name *"
+                value={custName}
+                onChange={(e) => setCustName(e.target.value)}
+                aria-label="Customer name"
+              />
+              <input
+                type="tel"
+                inputMode="tel"
+                required
+                placeholder="Phone Number *"
+                value={custPhone}
+                onChange={(e) => setCustPhone(e.target.value)}
+                aria-label="Customer phone number"
+              />
+              <input
+                type="email"
+                placeholder="Email (optional)"
+                value={custEmail}
+                onChange={(e) => setCustEmail(e.target.value)}
+                aria-label="Customer email"
+              />
+              <input
+                type="tel"
+                inputMode="tel"
+                placeholder="WhatsApp Number (if different)"
+                value={custWhatsapp}
+                onChange={(e) => setCustWhatsapp(e.target.value)}
+                aria-label="Customer WhatsApp number"
+              />
+            </>
+          )}
+          <select
+            value={deliveryType}
+            onChange={(e) => setDeliveryType(e.target.value as 'pickup' | 'delivery')}
+            aria-label="Delivery type"
+          >
+            <option value="delivery">Deliver to my home</option>
+            <option value="pickup">I will pick up from shop</option>
+          </select>
+          <input
+            type="text"
+            placeholder="House / Landmark note"
+            value={addressNote}
+            onChange={(e) => setAddressNote(e.target.value)}
+            aria-label="Address or landmark"
+          />
+          <button type="submit" className="btn-primary btn-lg" disabled={basket.length === 0}>
+            Send Order to {settings.shopName} ({formatINR(basketTotal)})
+          </button>
+        </form>
       </dialog>
     </div>
   );
