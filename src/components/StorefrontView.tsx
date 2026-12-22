@@ -54,6 +54,7 @@ export function StorefrontView({
   const [subTab, setSubTab] = useState<'orders' | 'customer-preview'>(
     customerOnly ? 'customer-preview' : 'orders'
   );
+  const [orderFilter, setOrderFilter] = useState<'pending' | 'packed' | 'completed' | 'all'>('all');
 
   // Customer app navigation: 'home' (categories + all), 'category' (sidebar + 2-col grid), 'my-orders'
   const [custScreen, setCustScreen] = useState<'home' | 'category' | 'my-orders'>('home');
@@ -199,6 +200,16 @@ export function StorefrontView({
     setCustScreen('category');
   }
 
+  const filteredOrders = useMemo(() => {
+    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
+    const rank = { pending: 0, packed: 1, completed: 2 };
+    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
+  }, [orders, orderFilter]);
+
+  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
+  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
+  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
+
   return (
     <div className="storefront-page">
       {!customerOnly && (
@@ -222,41 +233,104 @@ export function StorefrontView({
 
       {subTab === 'orders' ? (
         <section className="panel">
-          <h2>Online Customer Orders</h2>
-          <p className="muted">
-            Orders placed by village customers from their phones appear here when connected.
-          </p>
+          <div className="panel-header">
+            <div>
+              <h2>Online Customer Orders</h2>
+              <p className="muted">
+                Pending orders appear at the top with each item on its own line for easy packing.
+              </p>
+            </div>
+            <div className="pill-row">
+              <button
+                type="button"
+                className={`pill ${orderFilter === 'all' ? 'active' : ''}`}
+                onClick={() => setOrderFilter('all')}
+              >
+                All ({orders.length})
+              </button>
+              <button
+                type="button"
+                className={`pill ${orderFilter === 'pending' ? 'active' : ''}`}
+                onClick={() => setOrderFilter('pending')}
+              >
+                Pending ({pendingOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`pill ${orderFilter === 'packed' ? 'active' : ''}`}
+                onClick={() => setOrderFilter('packed')}
+              >
+                Packed ({packedOrdersCount})
+              </button>
+              <button
+                type="button"
+                className={`pill ${orderFilter === 'completed' ? 'active' : ''}`}
+                onClick={() => setOrderFilter('completed')}
+              >
+                Completed ({completedOrdersCount})
+              </button>
+            </div>
+          </div>
+
           <div className="due-list">
-            {orders.length === 0 ? (
-              <p className="empty-hint">No online orders yet.</p>
+            {filteredOrders.length === 0 ? (
+              <p className="empty-hint">No orders in this filter.</p>
             ) : (
-              orders.map((order) => (
-                <article key={order.id} className="due-card">
-                  <div className="due-card-main">
-                    <div>
-                      <h3>
-                        {order.customerName} ({order.phone})
-                      </h3>
+              filteredOrders.map((order) => (
+                <article key={order.id} className={`order-card-v2 status-${order.status}`}>
+                  <div className="order-card-top">
+                    <div className="order-customer-info">
+                      <div className="order-title-row">
+                        <h3>{order.customerName}</h3>
+                        <span className="order-phone-chip">{order.phone}</span>
+                        <span className={`delivery-chip ${order.deliveryType}`}>
+                          {order.deliveryType === 'pickup' ? 'Shop Pickup' : 'Home Delivery'}
+                        </span>
+                      </div>
                       <p className="muted">
-                        {order.deliveryType === 'pickup' ? 'Shop Pickup' : 'Home Delivery'}
-                        {order.addressNote ? ` • ${order.addressNote}` : ''} •{' '}
                         {formatDateShort(order.createdAt)}
-                      </p>
-                      {(order.email || order.whatsappNumber) && (
-                        <p className="muted">
-                          {order.whatsappNumber ? `WhatsApp: ${order.whatsappNumber}` : ''}
-                          {order.email ? ` • ${order.email}` : ''}
-                        </p>
-                      )}
-                      <p className="order-items-line">
-                        {order.items.map((i) => `${i.name} × ${i.qty} ${i.unit}`).join(', ')}
+                        {order.addressNote ? ` • ${order.addressNote}` : ''}
+                        {order.whatsappNumber ? ` • WA: ${order.whatsappNumber}` : ''}
+                        {order.email ? ` • ${order.email}` : ''}
                       </p>
                     </div>
-                    <div className="due-amount-block">
+                    <div className="order-total-col">
                       <span className={`status-pill ${order.status}`}>{order.status}</span>
-                      <strong>{formatINR(order.total)}</strong>
+                      <strong className="order-total-amount">{formatINR(order.total)}</strong>
                     </div>
                   </div>
+
+                  {/* Clear Item-by-Item Packing List */}
+                  <ul className="order-items-table">
+                    {order.items.map((item, idx) => {
+                      const prod = products.find((p) => p.id === item.productId);
+                      return (
+                        <li key={`${order.id}-${item.productId}-${idx}`} className="order-item-row">
+                          <div className="order-item-left">
+                            {prod && (
+                              <img
+                                src={getProductPhoto(prod)}
+                                alt=""
+                                width={40}
+                                height={30}
+                                className="order-item-thumb"
+                              />
+                            )}
+                            <span className="order-item-name">{item.name}</span>
+                          </div>
+                          <div className="order-item-right">
+                            <span className="order-qty-badge">
+                              {item.qty} {item.unit}
+                            </span>
+                            <strong className="order-line-price">
+                              {formatINR(item.price * item.qty)}
+                            </strong>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
                   <div className="due-card-actions">
                     {order.status !== 'completed' && (
                       <button
@@ -396,7 +470,17 @@ export function StorefrontView({
                   {filteredProducts.map((p) => {
                     const qtyInCart = getProductQtyInBasket(p);
                     const hasVariants = Boolean(p.variants && p.variants.length > 0);
-                    return (
+                    const filteredOrders = useMemo(() => {
+    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
+    const rank = { pending: 0, packed: 1, completed: 2 };
+    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
+  }, [orders, orderFilter]);
+
+  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
+  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
+  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
+
+  return (
                       <article key={p.id} className="cust-item-card">
                         <div className="cust-item-media">
                           <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
@@ -483,7 +567,17 @@ export function StorefrontView({
                   {filteredProducts.map((p) => {
                     const qtyInCart = getProductQtyInBasket(p);
                     const hasVariants = Boolean(p.variants && p.variants.length > 0);
-                    return (
+                    const filteredOrders = useMemo(() => {
+    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
+    const rank = { pending: 0, packed: 1, completed: 2 };
+    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
+  }, [orders, orderFilter]);
+
+  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
+  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
+  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
+
+  return (
                       <article key={p.id} className="cust-item-card">
                         <div className="cust-item-media">
                           <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
@@ -664,7 +758,17 @@ export function StorefrontView({
         <div className="cart-list">
           {basket.map((item) => {
             const key = getCartLineKey(item.productId, item.variantId);
-            return (
+            const filteredOrders = useMemo(() => {
+    const list = orderFilter === 'all' ? orders : orders.filter((o) => o.status === orderFilter);
+    const rank = { pending: 0, packed: 1, completed: 2 };
+    return [...list].sort((a, b) => rank[a.status] - rank[b.status]);
+  }, [orders, orderFilter]);
+
+  const pendingOrdersCount = orders.filter((o) => o.status === 'pending').length;
+  const packedOrdersCount = orders.filter((o) => o.status === 'packed').length;
+  const completedOrdersCount = orders.filter((o) => o.status === 'completed').length;
+
+  return (
               <div key={key} className="cart-row-wrap">
                 <div className="cart-row">
                   <div className="cart-item-info">
