@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Upload, Trash2 } from 'lucide-react';
+import { Download, Upload, Trash2, Copy, Link2 } from 'lucide-react';
 import type { ShopSettings, StoreState } from '../types';
 import { useDialogLightDismiss } from '../utils';
+import { SUPABASE_SQL_SETUP } from '../sync';
 
 interface SettingsDialogProps {
   open: boolean;
@@ -26,6 +27,7 @@ export function SettingsDialog({
   const [form, setForm] = useState<ShopSettings>(settings);
   const [importMsg, setImportMsg] = useState('');
   const [confirmClear, setConfirmClear] = useState(false);
+  const [copiedMsg, setCopiedMsg] = useState('');
 
   useDialogLightDismiss(dialogRef, onClose);
 
@@ -122,6 +124,78 @@ export function SettingsDialog({
             onChange={(e) => setForm({ ...form, address: e.target.value })}
           />
         </label>
+        <div className="form-row-2">
+          <label>
+            Counter PIN Lock (optional 4 digits)
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={form.counterPin ?? ''}
+              onChange={(e) => setForm({ ...form, counterPin: e.target.value.replace(/\D/g, '') })}
+              placeholder="Leave blank for no PIN"
+            />
+          </label>
+          <label>
+            Language
+            <select
+              value={form.language ?? 'en'}
+              onChange={(e) => setForm({ ...form, language: e.target.value as 'en' | 'hi' })}
+            >
+              <option value="en">English</option>
+              <option value="hi">हिन्दी (Hindi)</option>
+            </select>
+          </label>
+        </div>
+
+        <details className="cloud-details">
+          <summary>Cloud Sync &amp; Customer Website (Optional Supabase)</summary>
+          <div className="cloud-fields">
+            <label>
+              Supabase Project URL
+              <input
+                type="url"
+                value={form.supabaseUrl ?? ''}
+                onChange={(e) => setForm({ ...form, supabaseUrl: e.target.value })}
+                placeholder="https://xyz.supabase.co"
+              />
+            </label>
+            <label>
+              Supabase Anon Key
+              <input
+                type="password"
+                value={form.supabaseAnonKey ?? ''}
+                onChange={(e) => setForm({ ...form, supabaseAnonKey: e.target.value })}
+                placeholder="eyJ..."
+              />
+            </label>
+            <div className="backup-actions">
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => {
+                  navigator.clipboard?.writeText(SUPABASE_SQL_SETUP);
+                  setCopiedMsg('SQL setup script copied!');
+                }}
+              >
+                <Copy size={14} aria-hidden="true" /> Copy SQL Setup Script
+              </button>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={() => {
+                  const url = `${window.location.origin}${window.location.pathname}?mode=customer`;
+                  navigator.clipboard?.writeText(url);
+                  setCopiedMsg(`Customer link copied: ${url}`);
+                }}
+              >
+                <Link2 size={14} aria-hidden="true" /> Copy Customer Order Link
+              </button>
+            </div>
+            {copiedMsg && <span className="muted">{copiedMsg}</span>}
+          </div>
+        </details>
+
         <button type="submit" className="btn-primary">
           Save Settings
         </button>

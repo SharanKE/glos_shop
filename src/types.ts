@@ -1,10 +1,16 @@
 export type UnitType = 'kg' | 'g' | 'L' | 'ml' | 'packet' | 'piece';
 
+export type LanguageCode = 'en' | 'hi';
+
 export interface ShopSettings {
   shopName: string;
   upiId: string;
   phone: string;
   address: string;
+  language?: LanguageCode;
+  counterPin?: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
 }
 
 export interface ProductVariant {
@@ -63,6 +69,7 @@ export interface Bill {
   customerName?: string;
   createdAt: string;
   synced: boolean;
+  voided?: boolean;
 }
 
 export interface CreditPayment {

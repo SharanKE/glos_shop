@@ -67,7 +67,9 @@ export function getCustomerDueSummary(
   bills: Bill[],
   creditPayments: CreditPayment[]
 ): { balance: number; oldestUnpaidDate: string | null; totalBilledDue: number; totalRepaid: number } {
-  const customerBills = bills.filter((b) => b.customerId === customerId && b.dueAmount > 0);
+  const customerBills = bills.filter(
+    (b) => !b.voided && b.customerId === customerId && b.dueAmount > 0
+  );
   const totalBilledDue = customerBills.reduce((sum, b) => sum + b.dueAmount, 0);
   const totalRepaid = creditPayments
     .filter((p) => p.customerId === customerId)

@@ -23,16 +23,9 @@ import type {
   ProductVariant,
   ShopSettings,
 } from '../types';
-import {
-  buildUpiUrl,
-  formatINR,
-  getCartLineKey,
-  getProductPriceSummary,
-  getProductTotalStock,
-  hasLowStock,
-  useDialogLightDismiss,
-} from '../utils';
+import { buildUpiUrl, formatINR, getCartLineKey, getProductPriceSummary, getProductTotalStock, hasLowStock, useDialogLightDismiss } from '../utils';
 import { getProductPhoto } from '../itemPhotos';
+import { t } from '../i18n';
 
 interface BillingViewProps {
   settings: ShopSettings;
@@ -217,11 +210,17 @@ export function BillingView({
       prev
         .map((item) => {
           if (getCartLineKey(item.productId, item.variantId) !== lineKey) return item;
-          const nextQty = isAbsolute ? deltaOrValue : Math.round((item.qty + deltaOrValue) * 100) / 100;
+          const nextQty = isAbsolute ? deltaOrValue : Math.round((item.qty + deltaOrValue) * 1000) / 1000;
           return { ...item, qty: nextQty };
         })
         .filter((item) => item.qty > 0)
     );
+  }
+
+  function setQtyByRupees(lineKey: string, pricePerUnit: number, rupees: number) {
+    if (!Number.isFinite(rupees) || rupees <= 0 || pricePerUnit <= 0) return;
+    const exactQty = Math.round((rupees / pricePerUnit) * 1000) / 1000;
+    updateQty(lineKey, exactQty, true);
   }
 
   function openQrModal() {
@@ -316,7 +315,7 @@ export function BillingView({
       {/* Left: Product Catalog */}
       <section className="panel" aria-label="Store Items">
         <div className="panel-header">
-          <h2>Items &amp; Quick Add</h2>
+          <h2>{t(settings.language, 'itemsQuickAdd')}</h2>
           <span className="badge">{products.length} items</span>
         </div>
 
@@ -444,52 +443,91 @@ export function BillingView({
           ) : (
             cart.map((item) => {
               const lineKey = getCartLineKey(item.productId, item.variantId);
+              const isWeightOrVol = item.unit === 'kg' || item.unit === 'L';
               return (
-                <div key={lineKey} className="cart-row">
-                  <div className="cart-item-info">
-                    <div className="cart-item-name">{item.name}</div>
-                    <div className="cart-item-sub">
-                      {formatINR(item.price)} / {item.unit}
+                <div key={lineKey} className="cart-row-wrap">
+                  <div className="cart-row">
+                    <div className="cart-item-info">
+                      <div className="cart-item-name">{item.name}</div>
+                      <div className="cart-item-sub">
+                        {formatINR(item.price)} / {item.unit}
+                      </div>
                     </div>
-                  </div>
-                  <div className="qty-controls">
+                    <div className="qty-controls">
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity of ${item.name}`}
+                        onClick={() => updateQty(lineKey, -1)}
+                      >
+                        <Minus size={14} aria-hidden="true" />
+                      </button>
+                      <input
+                        type="number"
+                        min="0.05"
+                        step="0.25"
+                        value={item.qty}
+                        aria-label={`Quantity of ${item.name}`}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (Number.isFinite(val) && val > 0) {
+                            updateQty(lineKey, val, true);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity of ${item.name}`}
+                        onClick={() => updateQty(lineKey, 1)}
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="cart-line-total">{formatINR(item.price * item.qty)}</div>
                     <button
                       type="button"
-                      aria-label={`Decrease quantity of ${item.name}`}
-                      onClick={() => updateQty(lineKey, -1)}
+                      className="icon-btn-danger"
+                      aria-label={`Remove ${item.name}`}
+                      onClick={() => updateQty(lineKey, 0, true)}
                     >
-                      <Minus size={14} aria-hidden="true" />
-                    </button>
-                    <input
-                      type="number"
-                      min="0.1"
-                      step="0.5"
-                      value={item.qty}
-                      aria-label={`Quantity of ${item.name}`}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (Number.isFinite(val) && val > 0) {
-                          updateQty(lineKey, val, true);
-                        }
-                      }}
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Increase quantity of ${item.name}`}
-                      onClick={() => updateQty(lineKey, 1)}
-                    >
-                      <Plus size={14} aria-hidden="true" />
+                      <Trash2 size={16} aria-hidden="true" />
                     </button>
                   </div>
-                  <div className="cart-line-total">{formatINR(item.price * item.qty)}</div>
-                  <button
-                    type="button"
-                    className="icon-btn-danger"
-                    aria-label={`Remove ${item.name}`}
-                    onClick={() => updateQty(lineKey, 0, true)}
-                  >
-                    <Trash2 size={16} aria-hidden="true" />
-                  </button>
+                  {isWeightOrVol && (
+                    <div className="quick-weight-row">
+                      <button
+                        type="button"
+                        className="chip-btn"
+                        onClick={() => updateQty(lineKey, 0.25, true)}
+                      >
+                        {item.unit === 'kg' ? '250g' : '250ml'}
+                      </button>
+                      <button
+                        type="button"
+                        className="chip-btn"
+                        onClick={() => updateQty(lineKey, 0.5, true)}
+                      >
+                        {item.unit === 'kg' ? '500g' : '500ml'}
+                      </button>
+                      <button
+                        type="button"
+                        className="chip-btn"
+                        onClick={() => updateQty(lineKey, 1, true)}
+                      >
+                        {item.unit === 'kg' ? '1kg' : '1L'}
+                      </button>
+                      <span className="chip-sep">|</span>
+                      {[10, 20, 50].map((rs) => (
+                        <button
+                          key={rs}
+                          type="button"
+                          className="chip-btn"
+                          onClick={() => setQtyByRupees(lineKey, item.price, rs)}
+                        >
+                          ₹{rs}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -497,7 +535,7 @@ export function BillingView({
         </div>
 
         <div className="bill-total-box">
-          <span>Grand Total</span>
+          <span>{t(settings.language, 'grandTotal')}</span>
           <strong>{formatINR(total)}</strong>
         </div>
 
@@ -508,28 +546,28 @@ export function BillingView({
             className={`mode-btn ${mode === 'cash' ? 'active' : ''}`}
             onClick={() => setMode('cash')}
           >
-            <Banknote size={16} aria-hidden="true" /> Paid Cash
+            <Banknote size={16} aria-hidden="true" /> {t(settings.language, 'paidCash')}
           </button>
           <button
             type="button"
             className={`mode-btn ${mode === 'upi' ? 'active' : ''}`}
             onClick={() => setMode('upi')}
           >
-            <QrCode size={16} aria-hidden="true" /> UPI QR
+            <QrCode size={16} aria-hidden="true" /> {t(settings.language, 'upiQr')}
           </button>
           <button
             type="button"
             className={`mode-btn ${mode === 'credit' ? 'active' : ''}`}
             onClick={() => setMode('credit')}
           >
-            <BookOpen size={16} aria-hidden="true" /> Udhaar (Credit)
+            <BookOpen size={16} aria-hidden="true" /> {t(settings.language, 'udhaarCredit')}
           </button>
           <button
             type="button"
             className={`mode-btn ${mode === 'partial' ? 'active' : ''}`}
             onClick={() => setMode('partial')}
           >
-            <Split size={16} aria-hidden="true" /> Partly Paid
+            <Split size={16} aria-hidden="true" /> {t(settings.language, 'partlyPaid')}
           </button>
         </div>
 

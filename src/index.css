@@ -688,14 +688,68 @@ a.btn-whatsapp {
   padding: 1.25rem;
 }
 
+.cart-row-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.5rem;
+  background: var(--surface-alt);
+  border-radius: 8px;
+}
+
 .cart-row {
   display: grid;
   grid-template-columns: 1fr auto auto auto;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.5rem;
-  background: var(--surface-alt);
+}
+
+.quick-weight-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.chip-btn {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--primary);
+}
+
+.chip-btn:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.chip-sep {
+  color: var(--border);
+  font-size: 0.75rem;
+}
+
+.cloud-details {
+  border: 1px solid var(--border);
   border-radius: 8px;
+  padding: 0.65rem 0.75rem;
+  background: var(--surface-alt);
+}
+
+.cloud-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.cloud-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-block-start: 0.75rem;
 }
 
 .cart-item-name {

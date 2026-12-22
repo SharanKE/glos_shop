@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Receipt,
   BookOpen,
@@ -10,10 +10,18 @@ import {
   RefreshCw,
   BarChart3,
   AlertTriangle,
+  Lock,
 } from 'lucide-react';
 import { DEFAULT_STORE_STATE, loadStoreState, saveStoreState } from './storage';
 import type { Bill, BillItem, CreditPayment, Customer, OnlineOrder, Product, ShopSettings, StoreState } from './types';
-import { formatINR, getCustomerDueSummary } from './utils';
+import { formatINR, getCustomerDueSummary, useDialogLightDismiss } from './utils';
+import { t } from './i18n';
+import {
+  isCloudConfigured,
+  pullOnlineOrdersFromSupabase,
+  pushOnlineOrderToSupabase,
+  pushSnapshotToSupabase,
+} from './sync';
 import { BillingView } from './components/BillingView';
 import { UdhaarView } from './components/UdhaarView';
 import { InventoryView } from './components/InventoryView';
@@ -30,6 +38,21 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [prefillItems, setPrefillItems] = useState<BillItem[] | null>(null);
   const [billingKey, setBillingKey] = useState(0);
+  const [isCustomerMode] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'customer'
+  );
+  const [syncing, setSyncing] = useState(false);
+
+  // PIN Lock modal
+  const pinDialogRef = useRef<HTMLDialogElement | null>(null);
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  useDialogLightDismiss(pinDialogRef, () => {
+    setPinInput('');
+    setPinError('');
+    setPendingAction(null);
+  });
   const [isOnline, setIsOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -75,14 +98,47 @@ export function App() {
     [state.onlineOrders]
   );
 
-  function handleSyncNow() {
-    if (!isOnline) return;
-    setState((prev) => ({
-      ...prev,
-      bills: prev.bills.map((b) => ({ ...b, synced: true })),
-      creditPayments: prev.creditPayments.map((p) => ({ ...p, synced: true })),
-    }));
-  }
+  const handleSyncNow = useCallback(async () => {
+    if (!isOnline || syncing) return;
+    setSyncing(true);
+    try {
+      if (isCloudConfigured(state.settings)) {
+        await pushSnapshotToSupabase(state);
+        const cloudOrders = await pullOnlineOrdersFromSupabase(state.settings);
+        setState((prev) => {
+          const existingIds = new Set(prev.onlineOrders.map((o) => o.id));
+          const mergedOrders = [
+            ...cloudOrders.filter((o) => !existingIds.has(o.id)),
+            ...prev.onlineOrders,
+          ];
+          return {
+            ...prev,
+            onlineOrders: mergedOrders,
+            bills: prev.bills.map((b) => ({ ...b, synced: true })),
+            creditPayments: prev.creditPayments.map((p) => ({ ...p, synced: true })),
+          };
+        });
+      } else {
+        setState((prev) => ({
+          ...prev,
+          bills: prev.bills.map((b) => ({ ...b, synced: true })),
+          creditPayments: prev.creditPayments.map((p) => ({ ...p, synced: true })),
+        }));
+      }
+    } catch {
+      // Keep unsynced flags if cloud request fails
+    } finally {
+      setSyncing(false);
+    }
+  }, [isOnline, syncing, state]);
+
+  useEffect(() => {
+    if (!isOnline || !isCloudConfigured(state.settings)) return;
+    const timer = window.setInterval(() => {
+      handleSyncNow();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [isOnline, state.settings, handleSyncNow]);
 
   function handleAddCustomer(cust: Omit<Customer, 'id' | 'createdAt'>): Customer {
     const created: Customer = {
@@ -218,6 +274,9 @@ export function App() {
       ...prev,
       onlineOrders: [order, ...prev.onlineOrders],
     }));
+    if (isOnline && isCloudConfigured(state.settings)) {
+      pushOnlineOrderToSupabase(state.settings, order).catch(() => {});
+    }
   }
 
   function handleUpdateOrderStatus(orderId: string, status: OnlineOrder['status']) {
@@ -276,6 +335,63 @@ export function App() {
     }));
   }
 
+  function handleVoidBill(billId: string) {
+    const runVoid = () => {
+      setState((prev) => {
+        const target = prev.bills.find((b) => b.id === billId);
+        if (!target || target.voided) return prev;
+        const restoredProducts = prev.products.map((prod) => {
+          const lines = target.items.filter((i) => i.productId === prod.id);
+          if (lines.length === 0) return prod;
+          if (prod.variants && prod.variants.length > 0) {
+            const updatedVariants = prod.variants.map((v) => {
+              const qty = lines.filter((i) => i.variantId === v.id).reduce((s, i) => s + i.qty, 0);
+              return qty > 0 ? { ...v, stock: Math.round((v.stock + qty) * 100) / 100 } : v;
+            });
+            return {
+              ...prod,
+              variants: updatedVariants,
+              stock: updatedVariants.reduce((s, v) => s + v.stock, 0),
+            };
+          }
+          const qty = lines.reduce((s, i) => s + i.qty, 0);
+          return { ...prod, stock: Math.round((prod.stock + qty) * 100) / 100 };
+        });
+
+        return {
+          ...prev,
+          products: restoredProducts,
+          bills: prev.bills.map((b) => (b.id === billId ? { ...b, voided: true } : b)),
+        };
+      });
+    };
+    requirePin(runVoid);
+  }
+
+  function requirePin(action: () => void) {
+    const pin = state.settings.counterPin?.trim();
+    if (!pin) {
+      action();
+      return;
+    }
+    setPendingAction(() => action);
+    setPinInput('');
+    setPinError('');
+    pinDialogRef.current?.showModal();
+  }
+
+  function handlePinSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (pinInput.trim() === (state.settings.counterPin?.trim() ?? '')) {
+      const fn = pendingAction;
+      pinDialogRef.current?.close();
+      setPendingAction(null);
+      fn?.();
+    } else {
+      setPinError('Incorrect 4-digit PIN.');
+    }
+  }
+
   const needsSetup = state.settings.upiId === 'shopkeeper@upi';
 
   return (
@@ -292,32 +408,50 @@ export function App() {
         <div className="top-bar-status">
           <span className={`sync-pill ${isOnline ? 'online' : 'offline'}`}>
             {isOnline ? <Wifi size={14} aria-hidden="true" /> : <WifiOff size={14} aria-hidden="true" />}
-            {isOnline ? 'Online' : 'Offline Mode (Saving Locally)'}
+            {isOnline ? t(state.settings.language, 'online') : t(state.settings.language, 'offline')}
           </span>
-
-          {unsyncedCount > 0 && (
-            <button
-              type="button"
-              className="btn-secondary btn-sm"
-              disabled={!isOnline}
-              onClick={handleSyncNow}
-              title={isOnline ? 'Sync local bills to cloud' : 'Waiting for internet'}
-            >
-              <RefreshCw size={14} aria-hidden="true" /> Sync ({unsyncedCount})
-            </button>
-          )}
 
           <button
             type="button"
-            className="btn-secondary btn-sm"
-            onClick={() => setSettingsOpen(true)}
+            className="btn-secondary btn-sm lang-toggle"
+            onClick={() =>
+              setState((prev) => ({
+                ...prev,
+                settings: {
+                  ...prev.settings,
+                  language: prev.settings.language === 'hi' ? 'en' : 'hi',
+                },
+              }))
+            }
           >
-            <Settings size={15} aria-hidden="true" /> Settings &amp; UPI
+            {state.settings.language === 'hi' ? 'EN' : 'हिन्दी'}
           </button>
+
+          {!isCustomerMode && unsyncedCount > 0 && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              disabled={!isOnline || syncing}
+              onClick={handleSyncNow}
+              title={isOnline ? 'Sync local bills to cloud' : 'Waiting for internet'}
+            >
+              <RefreshCw size={14} aria-hidden="true" /> {syncing ? 'Syncing...' : `Sync (${unsyncedCount})`}
+            </button>
+          )}
+
+          {!isCustomerMode && (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => requirePin(() => setSettingsOpen(true))}
+            >
+              <Settings size={15} aria-hidden="true" /> {t(state.settings.language, 'settingsBtn')}
+            </button>
+          )}
         </div>
       </header>
 
-      {needsSetup && (
+      {!isCustomerMode && needsSetup && (
         <div className="warning-banner no-print" role="status">
           <AlertTriangle size={18} aria-hidden="true" />
           <div className="setup-banner-row">
@@ -336,54 +470,68 @@ export function App() {
         </div>
       )}
 
-      <nav className="main-nav no-print" aria-label="Main sections">
-        <button
-          type="button"
-          className={`nav-tab ${activeTab === 'billing' ? 'active' : ''}`}
-          onClick={() => setActiveTab('billing')}
-        >
-          <Receipt size={18} aria-hidden="true" /> Counter Billing &amp; QR
-        </button>
+      {!isCustomerMode && (
+        <nav className="main-nav no-print" aria-label="Main sections">
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'billing' ? 'active' : ''}`}
+            onClick={() => setActiveTab('billing')}
+          >
+            <Receipt size={18} aria-hidden="true" /> {t(state.settings.language, 'billingTab')}
+          </button>
 
-        <button
-          type="button"
-          className={`nav-tab ${activeTab === 'udhaar' ? 'active' : ''}`}
-          onClick={() => setActiveTab('udhaar')}
-        >
-          <BookOpen size={18} aria-hidden="true" /> Who Owes Me (Udhaar)
-          {totalPendingUdhaar > 0 && (
-            <span className="nav-badge danger">{formatINR(totalPendingUdhaar)}</span>
-          )}
-        </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'udhaar' ? 'active' : ''}`}
+            onClick={() => setActiveTab('udhaar')}
+          >
+            <BookOpen size={18} aria-hidden="true" /> {t(state.settings.language, 'udhaarTab')}
+            {totalPendingUdhaar > 0 && (
+              <span className="nav-badge danger">{formatINR(totalPendingUdhaar)}</span>
+            )}
+          </button>
 
-        <button
-          type="button"
-          className={`nav-tab ${activeTab === 'sales' ? 'active' : ''}`}
-          onClick={() => setActiveTab('sales')}
-        >
-          <BarChart3 size={18} aria-hidden="true" /> Today&apos;s Sales &amp; Bills
-        </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'sales' ? 'active' : ''}`}
+            onClick={() => setActiveTab('sales')}
+          >
+            <BarChart3 size={18} aria-hidden="true" /> {t(state.settings.language, 'salesTab')}
+          </button>
 
-        <button
-          type="button"
-          className={`nav-tab ${activeTab === 'inventory' ? 'active' : ''}`}
-          onClick={() => setActiveTab('inventory')}
-        >
-          <Package size={18} aria-hidden="true" /> Items &amp; Stock
-        </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'inventory' ? 'active' : ''}`}
+            onClick={() => setActiveTab('inventory')}
+          >
+            <Package size={18} aria-hidden="true" /> {t(state.settings.language, 'inventoryTab')}
+          </button>
 
-        <button
-          type="button"
-          className={`nav-tab ${activeTab === 'storefront' ? 'active' : ''}`}
-          onClick={() => setActiveTab('storefront')}
-        >
-          <Store size={18} aria-hidden="true" /> Customer Website
-          {pendingOrdersCount > 0 && <span className="nav-badge">{pendingOrdersCount}</span>}
-        </button>
-      </nav>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'storefront' ? 'active' : ''}`}
+            onClick={() => setActiveTab('storefront')}
+          >
+            <Store size={18} aria-hidden="true" /> {t(state.settings.language, 'storefrontTab')}
+            {pendingOrdersCount > 0 && <span className="nav-badge">{pendingOrdersCount}</span>}
+          </button>
+        </nav>
+      )}
 
       <main className="main-content">
-        {activeTab === 'billing' && (
+        {isCustomerMode ? (
+          <StorefrontView
+            settings={state.settings}
+            products={state.products}
+            orders={state.onlineOrders}
+            customerOnly
+            onSubmitOrder={handleSubmitOnlineOrder}
+            onUpdateOrderStatus={handleUpdateOrderStatus}
+            onLoadOrderToBill={handleLoadOrderToBill}
+          />
+        ) : (
+          <>
+            {activeTab === 'billing' && (
           <BillingView
             key={billingKey}
             settings={state.settings}
@@ -409,7 +557,12 @@ export function App() {
         )}
 
         {activeTab === 'sales' && (
-          <SalesHistoryView settings={state.settings} bills={state.bills} />
+          <SalesHistoryView
+            settings={state.settings}
+            bills={state.bills}
+            customers={state.customers}
+            onVoidBill={handleVoidBill}
+          />
         )}
 
         {activeTab === 'inventory' && (
@@ -430,7 +583,48 @@ export function App() {
             onLoadOrderToBill={handleLoadOrderToBill}
           />
         )}
+          </>
+        )}
       </main>
+
+      <dialog
+        ref={pinDialogRef}
+        closedby="any"
+        aria-labelledby="pin-dialog-title"
+        className="modal-dialog"
+      >
+        <div className="modal-header">
+          <h1 id="pin-dialog-title">
+            <Lock size={18} aria-hidden="true" /> Enter Counter PIN
+          </h1>
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => pinDialogRef.current?.close()}
+          >
+            Cancel
+          </button>
+        </div>
+        <form className="modal-form" onSubmit={handlePinSubmit}>
+          <label>
+            4-Digit PIN
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              required
+              autoFocus
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
+              placeholder="••••"
+            />
+          </label>
+          {pinError && <p className="error-msg">{pinError}</p>}
+          <button type="submit" className="btn-primary">
+            Unlock
+          </button>
+        </form>
+      </dialog>
 
       <SettingsDialog
         open={settingsOpen}

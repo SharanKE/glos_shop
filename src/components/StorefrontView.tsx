@@ -14,6 +14,7 @@ interface StorefrontViewProps {
   settings: ShopSettings;
   products: Product[];
   orders: OnlineOrder[];
+  customerOnly?: boolean;
   onSubmitOrder: (order: Omit<OnlineOrder, 'id' | 'status' | 'createdAt'>) => void;
   onUpdateOrderStatus: (orderId: string, status: OnlineOrder['status']) => void;
   onLoadOrderToBill: (order: OnlineOrder) => void;
@@ -23,11 +24,14 @@ export function StorefrontView({
   settings,
   products,
   orders,
+  customerOnly = false,
   onSubmitOrder,
   onUpdateOrderStatus,
   onLoadOrderToBill,
 }: StorefrontViewProps) {
-  const [subTab, setSubTab] = useState<'orders' | 'customer-preview'>('orders');
+  const [subTab, setSubTab] = useState<'orders' | 'customer-preview'>(
+    customerOnly ? 'customer-preview' : 'orders'
+  );
   const [basket, setBasket] = useState<BillItem[]>([]);
   const [custName, setCustName] = useState('');
   const [custPhone, setCustPhone] = useState('');
@@ -103,22 +107,24 @@ export function StorefrontView({
 
   return (
     <div className="storefront-page">
-      <div className="subtab-bar">
-        <button
-          type="button"
-          className={`pill ${subTab === 'orders' ? 'active' : ''}`}
-          onClick={() => setSubTab('orders')}
-        >
-          Counter Orders Queue ({orders.filter((o) => o.status !== 'completed').length})
-        </button>
-        <button
-          type="button"
-          className={`pill ${subTab === 'customer-preview' ? 'active' : ''}`}
-          onClick={() => setSubTab('customer-preview')}
-        >
-          Customer Website Preview
-        </button>
-      </div>
+      {!customerOnly && (
+        <div className="subtab-bar">
+          <button
+            type="button"
+            className={`pill ${subTab === 'orders' ? 'active' : ''}`}
+            onClick={() => setSubTab('orders')}
+          >
+            Counter Orders Queue ({orders.filter((o) => o.status !== 'completed').length})
+          </button>
+          <button
+            type="button"
+            className={`pill ${subTab === 'customer-preview' ? 'active' : ''}`}
+            onClick={() => setSubTab('customer-preview')}
+          >
+            Customer Website Preview
+          </button>
+        </div>
+      )}
 
       {subTab === 'orders' ? (
         <section className="panel">

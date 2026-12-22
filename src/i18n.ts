@@ -1,0 +1,71 @@
+import type { LanguageCode } from './types';
+
+const TRANSLATIONS = {
+  en: {
+    billingTab: 'Counter Billing & QR',
+    udhaarTab: 'Who Owes Me (Udhaar)',
+    salesTab: "Today's Sales & Bills",
+    inventoryTab: 'Items & Stock',
+    storefrontTab: 'Customer Website',
+    settingsBtn: 'Settings & UPI',
+    online: 'Online',
+    offline: 'Offline Mode (Saving Locally)',
+    itemsQuickAdd: 'Items & Quick Add',
+    grandTotal: 'Grand Total',
+    paidCash: 'Paid Cash',
+    upiQr: 'UPI QR',
+    udhaarCredit: 'Udhaar (Credit)',
+    partlyPaid: 'Partly Paid',
+    completeSave: 'Complete & Save Bill',
+    saveUdhaar: 'Save to Udhaar Book',
+    totalPendingUdhaar: 'Total Pending Udhaar (Who Owes Me)',
+    customersWithDues: 'Customers with Dues',
+    recordPayment: 'Record Payment',
+    whatsappReminder: 'WhatsApp Reminder',
+    viewHistory: 'View History',
+    todayTotalSales: "Today's Total Sales",
+    cashCollected: 'Cash Collected Today',
+    upiCollected: 'UPI Collected Today',
+    udhaarGiven: 'Udhaar Given Today',
+    printReceipt: 'Print Receipt',
+    shareWhatsapp: 'Share on WhatsApp',
+    voidBill: 'Void Bill',
+  },
+  hi: {
+    billingTab: 'काउंटर बिलिंग और QR',
+    udhaarTab: 'उधार खाता (किससे लेना है)',
+    salesTab: 'आज की बिक्री और बिल',
+    inventoryTab: 'सामान और स्टॉक',
+    storefrontTab: 'ग्राहक वेबसाइट',
+    settingsBtn: 'सेटिंग्स और UPI',
+    online: 'ऑनलाइन',
+    offline: 'ऑफलाइन (कंप्यूटर में सेव)',
+    itemsQuickAdd: 'सामान चुनें',
+    grandTotal: 'कुल बिल',
+    paidCash: 'नकद मिला',
+    upiQr: 'UPI QR से भुगतान',
+    udhaarCredit: 'उधार (बाकी)',
+    partlyPaid: 'आधा भुगतान',
+    completeSave: 'बिल सेव करें',
+    saveUdhaar: 'उधार खाते में लिखें',
+    totalPendingUdhaar: 'कुल बकाया उधार',
+    customersWithDues: 'बाकीदार ग्राहक',
+    recordPayment: 'पैसा जमा करें',
+    whatsappReminder: 'WhatsApp याद दिलाएं',
+    viewHistory: 'पूरा हिसाब देखें',
+    todayTotalSales: 'आज की कुल बिक्री',
+    cashCollected: 'आज नकद आया',
+    upiCollected: 'आज UPI से आया',
+    udhaarGiven: 'आज का उधार',
+    printReceipt: 'रसीद प्रिंट करें',
+    shareWhatsapp: 'WhatsApp पर भेजें',
+    voidBill: 'बिल रद्द करें',
+  },
+} as const;
+
+export type TranslationKey = keyof typeof TRANSLATIONS.en;
+
+export function t(lang: LanguageCode | undefined, key: TranslationKey): string {
+  const code: LanguageCode = lang === 'hi' ? 'hi' : 'en';
+  return TRANSLATIONS[code][key];
+}

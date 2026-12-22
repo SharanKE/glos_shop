@@ -1,26 +1,33 @@
 import { useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Printer, MessageCircle, Search, Receipt } from 'lucide-react';
-import type { Bill, ShopSettings } from '../types';
+import { Printer, MessageCircle, Search, Receipt, Ban } from 'lucide-react';
+import type { Bill, Customer, ShopSettings } from '../types';
 import { buildUpiUrl, formatDateShort, formatINR, normalizeIndianPhone, useDialogLightDismiss } from '../utils';
+import { t } from '../i18n';
 
 interface SalesHistoryViewProps {
   settings: ShopSettings;
   bills: Bill[];
+  customers: Customer[];
+  onVoidBill: (billId: string) => void;
 }
 
-export function SalesHistoryView({ settings, bills }: SalesHistoryViewProps) {
+export function SalesHistoryView({ settings, bills, customers, onVoidBill }: SalesHistoryViewProps) {
   const [query, setQuery] = useState('');
   const [dateFilter, setDateFilter] = useState<'today' | 'all'>('today');
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
+  const [confirmVoid, setConfirmVoid] = useState(false);
   const receiptDialogRef = useRef<HTMLDialogElement | null>(null);
 
-  useDialogLightDismiss(receiptDialogRef, () => setSelectedBill(null));
+  useDialogLightDismiss(receiptDialogRef, () => {
+    setSelectedBill(null);
+    setConfirmVoid(false);
+  });
 
   const [todayKey] = useState(() => new Date().toISOString().slice(0, 10));
 
   const todaySummary = useMemo(() => {
-    const todaysBills = bills.filter((b) => b.createdAt.slice(0, 10) === todayKey);
+    const todaysBills = bills.filter((b) => !b.voided && b.createdAt.slice(0, 10) === todayKey);
     let cash = 0;
     let upi = 0;
     let udhaar = 0;
@@ -60,6 +67,7 @@ export function SalesHistoryView({ settings, bills }: SalesHistoryViewProps) {
 
   function openReceipt(bill: Bill) {
     setSelectedBill(bill);
+    setConfirmVoid(false);
     receiptDialogRef.current?.showModal();
   }
 
@@ -72,27 +80,32 @@ export function SalesHistoryView({ settings, bills }: SalesHistoryViewProps) {
     )})\n${lines}\n\n*Total: ${formatINR(bill.total)}*\nPaid: ${formatINR(
       bill.paidAmount
     )}\nDue: ${formatINR(bill.dueAmount)}\nUPI ID: ${settings.upiId}\nThank you!`;
-    const phone = normalizeIndianPhone(settings.phone);
-    return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+    const customerPhone = bill.customerId
+      ? customers.find((c) => c.id === bill.customerId)?.phone
+      : undefined;
+    if (customerPhone) {
+      return `https://wa.me/${normalizeIndianPhone(customerPhone)}?text=${encodeURIComponent(msg)}`;
+    }
+    return `https://wa.me/?text=${encodeURIComponent(msg)}`;
   }
 
   return (
     <div className="sales-page">
       <div className="summary-cards">
         <div className="stat-card">
-          <span className="stat-label">Today&apos;s Total Sales ({todaySummary.count} bills)</span>
+          <span className="stat-label">{t(settings.language, 'todayTotalSales')} ({todaySummary.count} bills)</span>
           <strong className="stat-value">{formatINR(todaySummary.totalSales)}</strong>
         </div>
         <div className="stat-card">
-          <span className="stat-label">Cash Collected Today</span>
+          <span className="stat-label">{t(settings.language, 'cashCollected')}</span>
           <strong className="stat-value text-success">{formatINR(todaySummary.cash)}</strong>
         </div>
         <div className="stat-card">
-          <span className="stat-label">UPI Collected Today</span>
+          <span className="stat-label">{t(settings.language, 'upiCollected')}</span>
           <strong className="stat-value text-success">{formatINR(todaySummary.upi)}</strong>
         </div>
         <div className="stat-card highlight">
-          <span className="stat-label">Udhaar Given Today</span>
+          <span className="stat-label">{t(settings.language, 'udhaarGiven')}</span>
           <strong className="stat-value text-danger">{formatINR(todaySummary.udhaar)}</strong>
         </div>
       </div>
@@ -165,14 +178,18 @@ export function SalesHistoryView({ settings, bills }: SalesHistoryViewProps) {
                     <td>
                       <span
                         className={`status-pill ${
-                          bill.paymentStatus === 'paid'
+                          bill.voided
+                            ? ''
+                            : bill.paymentStatus === 'paid'
                             ? 'packed'
                             : bill.paymentStatus === 'partial'
                             ? 'pending'
                             : ''
                         }`}
                       >
-                        {bill.paymentStatus === 'paid'
+                        {bill.voided
+                          ? 'VOIDED'
+                          : bill.paymentStatus === 'paid'
                           ? `Paid (${bill.paymentMethod.toUpperCase()})`
                           : bill.paymentStatus === 'partial'
                           ? `Due ${formatINR(bill.dueAmount)}`
@@ -287,7 +304,7 @@ export function SalesHistoryView({ settings, bills }: SalesHistoryViewProps) {
 
             <div className="receipt-actions no-print">
               <button type="button" className="btn-primary" onClick={() => window.print()}>
-                <Printer size={16} aria-hidden="true" /> Print Receipt
+                <Printer size={16} aria-hidden="true" /> {t(settings.language, 'printReceipt')}
               </button>
               <a
                 href={buildBillWhatsAppUrl(selectedBill)}
@@ -295,8 +312,29 @@ export function SalesHistoryView({ settings, bills }: SalesHistoryViewProps) {
                 rel="noopener noreferrer"
                 className="btn-whatsapp"
               >
-                <MessageCircle size={16} aria-hidden="true" /> Share on WhatsApp
+                <MessageCircle size={16} aria-hidden="true" /> {t(settings.language, 'shareWhatsapp')}
               </a>
+              {!selectedBill.voided &&
+                (!confirmVoid ? (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setConfirmVoid(true)}
+                  >
+                    <Ban size={16} aria-hidden="true" /> {t(settings.language, 'voidBill')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      onVoidBill(selectedBill.id);
+                      receiptDialogRef.current?.close();
+                    }}
+                  >
+                    Confirm Void &amp; Restore Stock
+                  </button>
+                ))}
             </div>
           </div>
         )}
