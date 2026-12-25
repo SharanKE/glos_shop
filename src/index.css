@@ -1272,6 +1272,11 @@ a.btn-whatsapp {
   color: var(--primary);
 }
 
+.delivery-chip.udhaar-req {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
 .order-total-col {
   display: flex;
   flex-direction: column;

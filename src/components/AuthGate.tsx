@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Store, User, Lock, Phone, Mail, MessageCircle, MapPin, LogIn, UserPlus } from 'lucide-react';
 import type { Customer, ShopSettings } from '../types';
+import { hashPin, verifyPin } from '../utils';
 
 interface AuthGateProps {
   settings: ShopSettings;
@@ -57,7 +58,7 @@ export function AuthGate({
     onLoginStore();
   }
 
-  function handleCustomerLogin(e: React.FormEvent) {
+  async function handleCustomerLogin(e: React.FormEvent) {
     e.preventDefault();
     setCustError('');
     const q = custIdentifier.trim().toLowerCase();
@@ -72,14 +73,15 @@ export function AuthGate({
       setCustError('No customer account found with this phone or email. Please Register first.');
       return;
     }
-    if (found.password && found.password !== custLoginPass.trim()) {
-      setCustError('Incorrect password / PIN.');
+    const ok = await verifyPin(custLoginPass, found.password);
+    if (!ok) {
+      setCustError('Incorrect 4-digit PIN.');
       return;
     }
     onLoginCustomer(found);
   }
 
-  function handleCustomerRegister(e: React.FormEvent) {
+  async function handleCustomerRegister(e: React.FormEvent) {
     e.preventDefault();
     setCustError('');
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
@@ -98,7 +100,7 @@ export function AuthGate({
       return;
     }
     if (!regPassword.trim() || regPassword.trim().length < 4) {
-      setCustError('Please create a password or PIN (at least 4 characters).');
+      setCustError('Please create a 4-digit PIN (at least 4 characters).');
       return;
     }
 
@@ -112,12 +114,13 @@ export function AuthGate({
       return;
     }
 
+    const hashedPin = await hashPin(regPassword.trim());
     const created = onRegisterCustomer({
       name: name.trim(),
       phone: cleanPhone,
       email: email.trim() || undefined,
       whatsappNumber: cleanWa,
-      password: regPassword.trim(),
+      password: hashedPin,
       note: address.trim(),
     });
     onLoginCustomer(created);
@@ -314,14 +317,16 @@ export function AuthGate({
 
                 <label>
                   <span className="field-label">
-                    <Lock size={14} aria-hidden="true" /> Create Password / 4-Digit PIN *
+                    <Lock size={14} aria-hidden="true" /> Create 4-Digit PIN *
                   </span>
                   <input
                     type="password"
+                    inputMode="numeric"
+                    maxLength={6}
                     required
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="At least 4 characters"
+                    placeholder="e.g. 1234"
                   />
                 </label>
 

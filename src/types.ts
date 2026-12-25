@@ -87,6 +87,8 @@ export interface CreditPayment {
   synced: boolean;
 }
 
+export type OrderPaymentPreference = 'cash_upi' | 'udhaar_request';
+
 export interface OnlineOrder {
   id: string;
   customerId?: string;
@@ -96,6 +98,7 @@ export interface OnlineOrder {
   whatsappNumber?: string;
   addressNote: string;
   deliveryType: 'pickup' | 'delivery';
+  paymentPreference?: OrderPaymentPreference;
   items: BillItem[];
   total: number;
   status: 'pending' | 'packed' | 'completed';

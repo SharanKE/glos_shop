@@ -15,7 +15,15 @@ import {
   ArrowLeft,
   Truck,
 } from 'lucide-react';
-import type { BillItem, Customer, OnlineOrder, Product, ProductVariant, ShopSettings } from '../types';
+import type {
+  BillItem,
+  Customer,
+  OnlineOrder,
+  OrderPaymentPreference,
+  Product,
+  ProductVariant,
+  ShopSettings,
+} from '../types';
 import {
   formatDateShort,
   formatINR,
@@ -70,6 +78,7 @@ export function StorefrontView({
   );
   const [addressNote, setAddressNote] = useState(loggedInCustomer?.note ?? '');
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('delivery');
+  const [paymentPreference, setPaymentPreference] = useState<OrderPaymentPreference>('cash_upi');
   const [orderPlacedMsg, setOrderPlacedMsg] = useState('');
 
   const variantDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -172,6 +181,7 @@ export function StorefrontView({
       whatsappNumber: loggedInCustomer?.whatsappNumber || custWhatsapp.trim() || resolvedPhone,
       addressNote: addressNote.trim() || loggedInCustomer?.note || '',
       deliveryType,
+      paymentPreference,
       items: basket,
       total: basketTotal,
     });
@@ -285,6 +295,15 @@ export function StorefrontView({
                         <span className="order-phone-chip">{order.phone}</span>
                         <span className={`delivery-chip ${order.deliveryType}`}>
                           {order.deliveryType === 'pickup' ? 'Shop Pickup' : 'Home Delivery'}
+                        </span>
+                        <span
+                          className={`delivery-chip ${
+                            order.paymentPreference === 'udhaar_request' ? 'udhaar-req' : 'pickup'
+                          }`}
+                        >
+                          {order.paymentPreference === 'udhaar_request'
+                            ? 'Requesting Udhaar'
+                            : 'Pay Cash / UPI'}
                         </span>
                       </div>
                       <p className="muted">
@@ -820,6 +839,14 @@ export function StorefrontView({
           >
             <option value="delivery">Deliver to my home</option>
             <option value="pickup">I will pick up from shop</option>
+          </select>
+          <select
+            value={paymentPreference}
+            onChange={(e) => setPaymentPreference(e.target.value as OrderPaymentPreference)}
+            aria-label="Payment preference"
+          >
+            <option value="cash_upi">Pay on Delivery / Pickup (Cash or UPI QR)</option>
+            <option value="udhaar_request">Request Udhaar (Store Approves)</option>
           </select>
           <input
             type="text"

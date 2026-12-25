@@ -91,6 +91,27 @@ export function getCartLineKey(productId: string, variantId?: string): string {
   return `${productId}::${variantId ?? 'base'}`;
 }
 
+export async function hashPin(pin: string): Promise<string> {
+  const clean = pin.trim();
+  if (!clean) return '';
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const data = new TextEncoder().encode(`eshwar-store:${clean}`);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return clean;
+}
+
+export async function verifyPin(inputPin: string, storedValue?: string): Promise<boolean> {
+  if (!storedValue) return true;
+  const clean = inputPin.trim();
+  if (storedValue === clean) return true;
+  const hashed = await hashPin(clean);
+  return storedValue === hashed;
+}
+
 export function getProductTotalStock(product: Product): number {
   if (product.variants && product.variants.length > 0) {
     return product.variants.reduce((sum, v) => sum + v.stock, 0);

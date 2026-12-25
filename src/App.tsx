@@ -19,9 +19,13 @@ import { formatINR, getCustomerDueSummary, useDialogLightDismiss } from './utils
 import { t } from './i18n';
 import {
   isCloudConfigured,
+  pullCustomersFromSupabase,
   pullOnlineOrdersFromSupabase,
+  pullSnapshotFromSupabase,
   pushOnlineOrderToSupabase,
   pushSnapshotToSupabase,
+  updateOnlineOrderStatusInSupabase,
+  upsertCustomerInSupabase,
 } from './sync';
 import { AuthGate } from './components/AuthGate';
 import { BillingView } from './components/BillingView';
@@ -72,11 +76,48 @@ export function App() {
   );
 
   useEffect(() => {
-    loadStoreState().then((s) => {
-      setState(s);
+    loadStoreState().then(async (localState) => {
+      let nextState = localState;
+      if (typeof navigator !== 'undefined' && navigator.onLine && isCloudConfigured(localState.settings)) {
+        try {
+          const [cloudSnapshot, cloudCustomers, cloudOrders] = await Promise.all([
+            pullSnapshotFromSupabase(localState.settings),
+            pullCustomersFromSupabase(localState.settings),
+            pullOnlineOrdersFromSupabase(localState.settings),
+          ]);
+          if (cloudSnapshot && isCustomerMode) {
+            nextState = {
+              ...localState,
+              settings: { ...cloudSnapshot.settings, ...localState.settings },
+              products: cloudSnapshot.products,
+              bills: cloudSnapshot.bills,
+              creditPayments: cloudSnapshot.creditPayments,
+            };
+          }
+          if (cloudCustomers.length > 0) {
+            const seenCust = new Set(nextState.customers.map((c) => c.id));
+            nextState = {
+              ...nextState,
+              customers: [...nextState.customers, ...cloudCustomers.filter((c) => !seenCust.has(c.id))],
+            };
+          }
+          if (cloudOrders.length > 0) {
+            const cloudMap = new Map(cloudOrders.map((o) => [o.id, o]));
+            const merged = nextState.onlineOrders.map((o) => cloudMap.get(o.id) ?? o);
+            const seenOrders = new Set(merged.map((o) => o.id));
+            nextState = {
+              ...nextState,
+              onlineOrders: [...cloudOrders.filter((o) => !seenOrders.has(o.id)), ...merged],
+            };
+          }
+        } catch {
+          // Offline or cloud unreachable: continue with local IndexedDB state
+        }
+      }
+      setState(nextState);
       setLoaded(true);
     });
-  }, []);
+  }, [isCustomerMode]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -151,16 +192,31 @@ export function App() {
     setSyncing(true);
     try {
       if (isCloudConfigured(state.settings)) {
-        await pushSnapshotToSupabase(state);
-        const cloudOrders = await pullOnlineOrdersFromSupabase(state.settings);
+        if (!isCustomerMode) {
+          await pushSnapshotToSupabase(state);
+        }
+        const [cloudOrders, cloudCustomers] = await Promise.all([
+          pullOnlineOrdersFromSupabase(state.settings),
+          pullCustomersFromSupabase(state.settings),
+        ]);
         setState((prev) => {
-          const existingIds = new Set(prev.onlineOrders.map((o) => o.id));
+          const orderMap = new Map(cloudOrders.map((o) => [o.id, o]));
+          const updatedExistingOrders = prev.onlineOrders.map((o) => orderMap.get(o.id) ?? o);
+          const existingOrderIds = new Set(updatedExistingOrders.map((o) => o.id));
           const mergedOrders = [
-            ...cloudOrders.filter((o) => !existingIds.has(o.id)),
-            ...prev.onlineOrders,
+            ...cloudOrders.filter((o) => !existingOrderIds.has(o.id)),
+            ...updatedExistingOrders,
           ];
+
+          const existingCustIds = new Set(prev.customers.map((c) => c.id));
+          const mergedCustomers = [
+            ...prev.customers,
+            ...cloudCustomers.filter((c) => !existingCustIds.has(c.id)),
+          ];
+
           return {
             ...prev,
+            customers: mergedCustomers,
             onlineOrders: mergedOrders,
             bills: prev.bills.map((b) => ({ ...b, synced: true })),
             creditPayments: prev.creditPayments.map((p) => ({ ...p, synced: true })),
@@ -178,7 +234,7 @@ export function App() {
     } finally {
       setSyncing(false);
     }
-  }, [isOnline, syncing, state]);
+  }, [isOnline, syncing, state, isCustomerMode]);
 
   useEffect(() => {
     if (!isOnline || !isCloudConfigured(state.settings)) return;
@@ -198,6 +254,9 @@ export function App() {
       ...prev,
       customers: [...prev.customers, created],
     }));
+    if (isOnline && isCloudConfigured(state.settings)) {
+      upsertCustomerInSupabase(state.settings, created).catch(() => {});
+    }
     return created;
   }
 
@@ -332,6 +391,9 @@ export function App() {
       ...prev,
       onlineOrders: prev.onlineOrders.map((o) => (o.id === orderId ? { ...o, status } : o)),
     }));
+    if (isOnline && isCloudConfigured(state.settings)) {
+      updateOnlineOrderStatusInSupabase(state.settings, orderId, status).catch(() => {});
+    }
   }
 
   function handleSaveSettings(newSettings: ShopSettings) {
