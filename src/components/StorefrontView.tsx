@@ -28,7 +28,6 @@ import {
   formatDateShort,
   formatINR,
   getCartLineKey,
-  getProductPriceSummary,
   normalizeIndianPhone,
   useDialogLightDismiss,
 } from '../utils';
@@ -42,6 +41,8 @@ interface StorefrontViewProps {
   loggedInCustomer?: Customer | null;
   customerDueBalance?: number;
   onLogoutCustomer?: () => void;
+  onRequestCustomerLogin?: () => void;
+  onRequestStoreLogin?: () => void;
   onSubmitOrder: (order: Omit<OnlineOrder, 'id' | 'status' | 'createdAt'>) => void;
   onUpdateOrderStatus: (orderId: string, status: OnlineOrder['status']) => void;
   onLoadOrderToBill: (order: OnlineOrder) => void;
@@ -55,6 +56,8 @@ export function StorefrontView({
   loggedInCustomer = null,
   customerDueBalance = 0,
   onLogoutCustomer,
+  onRequestCustomerLogin,
+  onRequestStoreLogin,
   onSubmitOrder,
   onUpdateOrderStatus,
   onLoadOrderToBill,
@@ -80,6 +83,7 @@ export function StorefrontView({
   const [deliveryType, setDeliveryType] = useState<'pickup' | 'delivery'>('delivery');
   const [paymentPreference, setPaymentPreference] = useState<OrderPaymentPreference>('cash_upi');
   const [orderPlacedMsg, setOrderPlacedMsg] = useState('');
+  const [selectedVariantByProduct, setSelectedVariantByProduct] = useState<Record<string, string>>({});
 
   const variantDialogRef = useRef<HTMLDialogElement | null>(null);
   const [pickerProduct, setPickerProduct] = useState<Product | null>(null);
@@ -137,16 +141,44 @@ export function StorefrontView({
     });
   }
 
-  function addToBasket(p: Product) {
-    if (p.variants && p.variants.length > 0) {
-      setPickerProduct(p);
-      variantDialogRef.current?.showModal();
+  function getActiveVariant(p: Product): ProductVariant | undefined {
+    if (!p.variants || p.variants.length === 0) return undefined;
+    const chosenId = selectedVariantByProduct[p.id];
+    return p.variants.find((v) => v.id === chosenId) ?? p.variants[0];
+  }
+
+  function getActiveLineKey(p: Product): string {
+    const activeVar = getActiveVariant(p);
+    return getCartLineKey(p.id, activeVar?.id);
+  }
+
+  function getActiveQtyInBasket(p: Product): number {
+    const key = getActiveLineKey(p);
+    return basket.find((i) => getCartLineKey(i.productId, i.variantId) === key)?.qty ?? 0;
+  }
+
+  function addActiveProduct(p: Product) {
+    const activeVar = getActiveVariant(p);
+    if (activeVar) {
+      addLineToBasket({
+        productId: p.id,
+        variantId: activeVar.id,
+        name: activeVar.name,
+        unit: activeVar.unit,
+        price: activeVar.price,
+      });
       return;
     }
     addLineToBasket({ productId: p.id, name: p.name, unit: p.unit, price: p.price });
   }
 
+  function openAllVarieties(p: Product) {
+    setPickerProduct(p);
+    variantDialogRef.current?.showModal();
+  }
+
   function pickVariant(p: Product, v: ProductVariant) {
+    setSelectedVariantByProduct((prev) => ({ ...prev, [p.id]: v.id }));
     addLineToBasket({ productId: p.id, variantId: v.id, name: v.name, unit: v.unit, price: v.price });
     variantDialogRef.current?.close();
     setPickerProduct(null);
@@ -162,10 +194,82 @@ export function StorefrontView({
     );
   }
 
-  function getProductQtyInBasket(p: Product): number {
-    return basket
-      .filter((i) => i.productId === p.id)
-      .reduce((sum, i) => sum + i.qty, 0);
+  function renderCustomerCard(p: Product) {
+    const activeVar = getActiveVariant(p);
+    const activeKey = getActiveLineKey(p);
+    const activeQty = getActiveQtyInBasket(p);
+    const activePrice = activeVar ? activeVar.price : p.price;
+    const activeUnit = activeVar ? activeVar.unit : p.unit;
+    const variants = p.variants ?? [];
+
+    return (
+      <article key={p.id} className="cust-item-card">
+        <div className="cust-item-media">
+          <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
+          {activeQty > 0 ? (
+            <div className="cust-stepper-fab">
+              <button
+                type="button"
+                aria-label={`Decrease ${activeVar?.name ?? p.name}`}
+                onClick={() => changeBasketQty(activeKey, -1)}
+              >
+                <Minus size={14} aria-hidden="true" />
+              </button>
+              <span>{activeQty}</span>
+              <button
+                type="button"
+                aria-label={`Increase ${activeVar?.name ?? p.name}`}
+                onClick={() => addActiveProduct(p)}
+              >
+                <Plus size={14} aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="cust-add-fab"
+              onClick={() => addActiveProduct(p)}
+              aria-label={`Add ${activeVar?.name ?? p.name}`}
+            >
+              <Plus size={16} aria-hidden="true" /> ADD
+            </button>
+          )}
+        </div>
+
+        <div className="cust-item-body">
+          <div className="cust-item-price">
+            {formatINR(activePrice)} <span className="cust-unit-inline">/ {activeUnit}</span>
+          </div>
+          <h4 className="cust-item-title">{p.name}</h4>
+
+          {variants.length > 0 && (
+            <div className="cust-variety-chips">
+              {variants.slice(0, 3).map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={`cust-var-chip ${activeVar?.id === v.id ? 'active' : ''}`}
+                  onClick={() =>
+                    setSelectedVariantByProduct((prev) => ({ ...prev, [p.id]: v.id }))
+                  }
+                >
+                  {v.name.replace(/\s*\(.*?\)/g, '')}
+                </button>
+              ))}
+              {variants.length > 3 && (
+                <button
+                  type="button"
+                  className="cust-var-chip more"
+                  onClick={() => openAllVarieties(p)}
+                >
+                  +{variants.length - 3} more
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </article>
+    );
   }
 
   function handlePlaceOrder(e: React.FormEvent) {
@@ -409,11 +513,34 @@ export function StorefrontView({
                 <h2>{settings.shopName}</h2>
                 <p className="muted">{settings.address}</p>
               </div>
-              {loggedInCustomer && onLogoutCustomer && (
-                <button type="button" className="btn-secondary btn-sm" onClick={onLogoutCustomer}>
-                  <LogOut size={14} aria-hidden="true" /> {loggedInCustomer.name}
-                </button>
-              )}
+              <div className="row-actions">
+                {loggedInCustomer && onLogoutCustomer ? (
+                  <button type="button" className="btn-secondary btn-sm" onClick={onLogoutCustomer}>
+                    <LogOut size={14} aria-hidden="true" /> {loggedInCustomer.name}
+                  </button>
+                ) : (
+                  <>
+                    {onRequestCustomerLogin && (
+                      <button
+                        type="button"
+                        className="btn-primary btn-sm"
+                        onClick={onRequestCustomerLogin}
+                      >
+                        Sign In / Register
+                      </button>
+                    )}
+                    {onRequestStoreLogin && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        onClick={onRequestStoreLogin}
+                      >
+                        Store Login
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
 
             {customerDueBalance > 0 && (
@@ -486,47 +613,7 @@ export function StorefrontView({
                   <span className="badge">{filteredProducts.length} items</span>
                 </div>
                 <div className="cust-product-grid">
-                  {filteredProducts.map((p) => {
-                    const qtyInCart = getProductQtyInBasket(p);
-                    const hasVariants = Boolean(p.variants && p.variants.length > 0);
-                    return (
-                      <article key={p.id} className="cust-item-card">
-                        <div className="cust-item-media">
-                          <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
-                          <button
-                            type="button"
-                            className={`cust-add-fab ${qtyInCart > 0 ? 'has-qty' : ''}`}
-                            onClick={() => addToBasket(p)}
-                            aria-label={`Add ${p.name}`}
-                          >
-                            {qtyInCart > 0 ? (
-                              <span>{qtyInCart} +</span>
-                            ) : (
-                              <Plus size={18} aria-hidden="true" />
-                            )}
-                          </button>
-                        </div>
-                        <div className="cust-item-body">
-                          <div className="cust-item-chips">
-                            <span className="cust-chip">
-                              {hasVariants ? `${p.variants!.length} options` : p.unit}
-                            </span>
-                          </div>
-                          <div className="cust-item-price">{getProductPriceSummary(p)}</div>
-                          <h4 className="cust-item-title">{p.name}</h4>
-                          {hasVariants && (
-                            <p className="cust-item-sub">
-                              {p.variants!
-                                .slice(0, 2)
-                                .map((v) => v.name.split('(')[0].trim())
-                                .join(', ')}
-                              {p.variants!.length > 2 ? '…' : ''}
-                            </p>
-                          )}
-                        </div>
-                      </article>
-                    );
-                  })}
+                  {filteredProducts.map((p) => renderCustomerCard(p))}
                 </div>
               </section>
             </div>
@@ -573,38 +660,7 @@ export function StorefrontView({
                 </aside>
 
                 <div className="cust-product-grid">
-                  {filteredProducts.map((p) => {
-                    const qtyInCart = getProductQtyInBasket(p);
-                    const hasVariants = Boolean(p.variants && p.variants.length > 0);
-                    return (
-                      <article key={p.id} className="cust-item-card">
-                        <div className="cust-item-media">
-                          <img src={getProductPhoto(p)} alt={p.name} width={160} height={120} />
-                          <button
-                            type="button"
-                            className={`cust-add-fab ${qtyInCart > 0 ? 'has-qty' : ''}`}
-                            onClick={() => addToBasket(p)}
-                            aria-label={`Add ${p.name}`}
-                          >
-                            {qtyInCart > 0 ? (
-                              <span>{qtyInCart} +</span>
-                            ) : (
-                              <Plus size={18} aria-hidden="true" />
-                            )}
-                          </button>
-                        </div>
-                        <div className="cust-item-body">
-                          <div className="cust-item-chips">
-                            <span className="cust-chip">
-                              {hasVariants ? `${p.variants!.length} options` : p.unit}
-                            </span>
-                          </div>
-                          <div className="cust-item-price">{getProductPriceSummary(p)}</div>
-                          <h4 className="cust-item-title">{p.name}</h4>
-                        </div>
-                      </article>
-                    );
-                  })}
+                  {filteredProducts.map((p) => renderCustomerCard(p))}
                 </div>
               </div>
             </section>
@@ -614,7 +670,20 @@ export function StorefrontView({
           {custScreen === 'my-orders' && (
             <section className="panel">
               <h2>My Order Requests</h2>
-              {myOrders.length === 0 ? (
+              {!loggedInCustomer ? (
+                <div className="empty-state">
+                  <p>Sign in with your Phone Number &amp; 4-digit PIN to view your orders.</p>
+                  {onRequestCustomerLogin && (
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={onRequestCustomerLogin}
+                    >
+                      Sign In / Register
+                    </button>
+                  )}
+                </div>
+              ) : myOrders.length === 0 ? (
                 <p className="empty-hint">You haven&apos;t placed any orders yet.</p>
               ) : (
                 <ul className="ledger-list">
@@ -858,6 +927,18 @@ export function StorefrontView({
           <button type="submit" className="btn-primary btn-lg" disabled={basket.length === 0}>
             Send Order to {settings.shopName} ({formatINR(basketTotal)})
           </button>
+          {!loggedInCustomer && onRequestCustomerLogin && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                checkoutDialogRef.current?.close();
+                onRequestCustomerLogin();
+              }}
+            >
+              Have an account? Sign In with Phone + PIN
+            </button>
+          )}
         </form>
       </dialog>
     </div>

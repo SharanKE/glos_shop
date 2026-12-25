@@ -77,16 +77,16 @@ export function getProductPhoto(product: Pick<Product, 'id' | 'name' | 'image'>)
   if (DEFAULT_PRODUCT_PHOTO_BY_ID[product.id]) return DEFAULT_PRODUCT_PHOTO_BY_ID[product.id];
 
   const lower = product.name.toLowerCase();
-  if (lower.includes('atta') || lower.includes('flour') || lower.includes('wheat')) return PRESET_ITEM_PHOTOS.atta.src;
-  if (lower.includes('dal') || lower.includes('lentil') || lower.includes('pulse')) return PRESET_ITEM_PHOTOS.dal.src;
+  if (lower.includes('atta') || lower.includes('flour') || lower.includes('wheat') || lower.includes('poha') || lower.includes('rava')) return PRESET_ITEM_PHOTOS.atta.src;
+  if (lower.includes('dal') || lower.includes('lentil') || lower.includes('pulse') || lower.includes('chana') || lower.includes('rajma')) return PRESET_ITEM_PHOTOS.dal.src;
   if (lower.includes('rice') || lower.includes('chawal')) return PRESET_ITEM_PHOTOS.rice.src;
   if (lower.includes('oil') || lower.includes('tel') || lower.includes('ghee')) return PRESET_ITEM_PHOTOS.oil.src;
-  if (lower.includes('sugar') || lower.includes('cheeni')) return PRESET_ITEM_PHOTOS.sugar.src;
+  if (lower.includes('sugar') || lower.includes('cheeni') || lower.includes('jaggery') || lower.includes('gud')) return PRESET_ITEM_PHOTOS.sugar.src;
   if (lower.includes('salt') || lower.includes('namak')) return PRESET_ITEM_PHOTOS.salt.src;
-  if (lower.includes('tea') || lower.includes('chai')) return PRESET_ITEM_PHOTOS.tea.src;
-  if (lower.includes('biscuit') || lower.includes('cookie')) return PRESET_ITEM_PHOTOS.biscuit.src;
-  if (lower.includes('soap') || lower.includes('sabun')) return PRESET_ITEM_PHOTOS.soap.src;
-  if (lower.includes('milk') || lower.includes('doodh')) return PRESET_ITEM_PHOTOS.milk.src;
+  if (lower.includes('tea') || lower.includes('chai') || lower.includes('coffee')) return PRESET_ITEM_PHOTOS.tea.src;
+  if (lower.includes('biscuit') || lower.includes('cookie') || lower.includes('chip') || lower.includes('namkeen') || lower.includes('bread')) return PRESET_ITEM_PHOTOS.biscuit.src;
+  if (lower.includes('soap') || lower.includes('sabun') || lower.includes('detergent') || lower.includes('clean') || lower.includes('shampoo') || lower.includes('toothpaste')) return PRESET_ITEM_PHOTOS.soap.src;
+  if (lower.includes('milk') || lower.includes('doodh') || lower.includes('curd') || lower.includes('drink') || lower.includes('juice')) return PRESET_ITEM_PHOTOS.milk.src;
   return PRESET_ITEM_PHOTOS.grocery.src;
 }
 

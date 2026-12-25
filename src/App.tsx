@@ -57,6 +57,7 @@ export function App() {
       return null;
     }
   });
+  const [showAuthModal, setShowAuthModal] = useState<'store' | 'customer' | null>(null);
   const [syncing, setSyncing] = useState(false);
   const skipBroadcastRef = useRef(false);
   const channelRef = useRef<BroadcastChannel | null>(null);
@@ -513,17 +514,23 @@ export function App() {
     return getCustomerDueSummary(loggedInCustomer.id, state.bills, state.creditPayments).balance;
   }, [loggedInCustomer, state.bills, state.creditPayments]);
 
-  const effectiveCustomerMode = isCustomerMode || authSession?.role === 'customer';
-  const needsCustomerAuth = isCustomerMode && authSession?.role !== 'customer';
+  const effectiveCustomerMode = isCustomerMode || authSession?.role === 'customer' || !authSession;
 
-  if (!authSession || needsCustomerAuth || (authSession.role === 'customer' && !loggedInCustomer)) {
+  if (showAuthModal || (authSession?.role === 'customer' && !loggedInCustomer)) {
     return (
       <AuthGate
         settings={state.settings}
         customers={state.customers}
-        initialPortal={isCustomerMode ? 'customer' : 'store'}
-        onLoginStore={() => setAuthSession({ role: 'store' })}
-        onLoginCustomer={(c) => setAuthSession({ role: 'customer', customerId: c.id })}
+        initialPortal={showAuthModal ?? (isCustomerMode ? 'customer' : 'store')}
+        onBackToBrowse={showAuthModal ? () => setShowAuthModal(null) : undefined}
+        onLoginStore={() => {
+          setAuthSession({ role: 'store' });
+          setShowAuthModal(null);
+        }}
+        onLoginCustomer={(c) => {
+          setAuthSession({ role: 'customer', customerId: c.id });
+          setShowAuthModal(null);
+        }}
         onRegisterCustomer={handleAddCustomer}
       />
     );
@@ -584,13 +591,23 @@ export function App() {
             </button>
           )}
 
-          <button
-            type="button"
-            className="btn-secondary btn-sm"
-            onClick={() => setAuthSession(null)}
-          >
-            <LogOut size={14} aria-hidden="true" /> Logout
-          </button>
+          {authSession ? (
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => setAuthSession(null)}
+            >
+              <LogOut size={14} aria-hidden="true" /> Logout
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-primary btn-sm"
+              onClick={() => setShowAuthModal('store')}
+            >
+              Store Login
+            </button>
+          )}
         </div>
       </header>
 
@@ -671,6 +688,8 @@ export function App() {
             loggedInCustomer={loggedInCustomer}
             customerDueBalance={loggedInCustomerDue}
             onLogoutCustomer={() => setAuthSession(null)}
+            onRequestCustomerLogin={() => setShowAuthModal('customer')}
+            onRequestStoreLogin={() => setShowAuthModal('store')}
             onSubmitOrder={handleSubmitOnlineOrder}
             onUpdateOrderStatus={handleUpdateOrderStatus}
             onLoadOrderToBill={handleLoadOrderToBill}

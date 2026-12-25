@@ -7,6 +7,7 @@ interface AuthGateProps {
   settings: ShopSettings;
   customers: Customer[];
   initialPortal: 'store' | 'customer';
+  onBackToBrowse?: () => void;
   onLoginStore: () => void;
   onLoginCustomer: (customer: Customer) => void;
   onRegisterCustomer: (customer: Omit<Customer, 'id' | 'createdAt'>) => Customer;
@@ -16,6 +17,7 @@ export function AuthGate({
   settings,
   customers,
   initialPortal,
+  onBackToBrowse,
   onLoginStore,
   onLoginCustomer,
   onRegisterCustomer,
@@ -131,10 +133,15 @@ export function AuthGate({
       <div className="auth-card">
         <div className="auth-brand">
           <Store size={28} aria-hidden="true" />
-          <div>
+          <div style={{ flex: 1 }}>
             <h1>{settings.shopName}</h1>
             <p className="muted">{settings.address}</p>
           </div>
+          {onBackToBrowse && (
+            <button type="button" className="btn-secondary btn-sm" onClick={onBackToBrowse}>
+              ← Browse Store
+            </button>
+          )}
         </div>
 
         <div className="auth-portal-tabs" role="tablist" aria-label="Login Portal">
